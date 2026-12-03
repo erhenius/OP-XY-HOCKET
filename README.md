@@ -63,6 +63,5 @@ The [machine source](hocket/) implements the playheads and scheduling. The [bund
 With the bundle’s patches applied to the pinned SDK, run the host checks from the repository root. Substitute your checkout path for `/path/to/open-xy`.
 
 ```sh
-python3 checks/clocked_playback.py --sdk /path/to/open-xy
-python3 checks/project_state.py --sdk /path/to/open-xy
+python3.12 checks/run.py --sdk /path/to/open-xy
 ```

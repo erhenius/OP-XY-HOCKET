@@ -30,7 +30,9 @@ static u32 stock_save(void* serialized,const char* path) {
 }
 static u32 stock_load(void*,const char*) { return deserializeResult; }
 static u32 stock_clear(u32,u32,u32) { ++clears; return 11; }
-const platform::CompanionMachine sdk_companion_machines[]={{nullptr,nullptr,nullptr,false}};
+static const platform::CompanionMachine machines[]={{nullptr,nullptr,nullptr,false}};
+const platform::CompanionMachine* sdk_companion_machines=machines;
+extern "C" void sdk_machine_tables() {}
 extern "C" {
 u32 sdk_project_kept(void*) { return 0; }
 void sdk_project_loaded(const char*) {}
