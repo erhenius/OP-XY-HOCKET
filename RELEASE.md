@@ -8,6 +8,12 @@ Hocket is a player for the OP-XY that lets instrument tracks trigger one another
 
 Import the source ZIP with **File → Import Machine ZIP…** in TE Builder. Build for **OP-XY OS 1.2.1**, then select Hocket in the player/arp menu on each participating instrument track.
 
+### Player switching
+
+Switching a receiving track away from Hocket and back discards any notes queued for its previous player. New notes sent to the track still play and release normally.
+
+The author verified this on an OP-XY running OS 1.2.1 with Morph v12, Hocket, Bar Controls and AUX Modulation. With T1 sending to T3 at a 15/16 delay, switching T3’s player discarded the queued C. A fresh D then played and released. The Apple Silicon build linked all four components, passed the package checksum checks and used 617,208 of 2,080,768 module bytes.
+
 ### Updating a project
 
 Existing swing settings keep their timing. The former 67% pair setting appears as +34% on the signed scale. Existing Nudge settings keep their knob position and use the wider timing range. Keep a project’s matching .xy and .oxy files together when transferring it.
