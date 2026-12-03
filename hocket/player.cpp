@@ -206,6 +206,53 @@ static void expire(State& s,Port& source,bool all=false) {
     }
 }
 
+// A replacement can discard the source's lease table before a key-up arrives.
+// On a lifecycle transition, keep only work and owners whose endpoints survive.
+// The ordinary clock path does not rebuild these counts.
+template<class Port>
+static void retire_routes(Port (&ports)[8], u32 changed) {
+    u16 owners[8][8] = {};
+    for (u32 sender=0; sender<8; ++sender) {
+        if ((changed & (1u<<sender)) || !ports[sender].valid()) continue;
+        State& s=ports[sender].memory();
+        s.wakeSources &= ~changed;
+        for (u32 i=0; i<s.eventCount;) {
+            if (changed & (1u<<s.event(i).target)) s.event(i)=s.event(--s.eventCount);
+            else ++i;
+        }
+        for (u32 i=0; i<s.leaseCount;) {
+            const Lease& lease=s.leases[i];
+            if ((changed & (1u<<lease.target)) || !ports[lease.target].valid()) {
+                s.leases[i]=s.leases[--s.leaseCount];
+                continue;
+            }
+            const State& receiver=ports[lease.target].memory();
+            for (u32 v=0; v<receiver.sounding; ++v) {
+                if (receiver.voices[v].ticket==lease.ticket) {
+                    ++owners[lease.target][v];
+                    break;
+                }
+            }
+            ++i;
+        }
+    }
+    for (u32 track=0; track<8; ++track) {
+        if ((changed & (1u<<track)) || !ports[track].valid()) continue;
+        State& s=ports[track].memory();
+        for (u32 i=0; i<s.sounding;) {
+            Voice& voice=s.voices[i];
+            voice.references=owners[track][i];
+            voice.senders &= ~changed;
+            if (voice.references) { ++i; continue; }
+            ports[track].off(voice.pitch);
+            --s.sounding;
+            voice=s.voices[s.sounding];
+            owners[track][i]=owners[track][s.sounding];
+        }
+        if (!s.sounding) s.cursor=0;
+    }
+}
+
 // Derive a pass from its scheduled start. A long clock gap can jump
 // straight to the current pass without replaying or drawing missed notes.
 static u32 deal(const Event& e,u32 passStart) {
