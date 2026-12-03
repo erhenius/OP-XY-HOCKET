@@ -137,6 +137,73 @@ static void check_timing_encoders() {
         }
     }
 }
+// Two senders converge on the same pitch of a third track. Drive the actual
+// generated player methods; the mock boundary counts audible attacks and releases.
+static void check_shared_destination() {
+    const auto vt = hocket_player()->vtable;
+    const auto on = reinterpret_cast<u32(*)(void*,u32,u32,u32,u32)>(const_cast<void*>(vt[5]));
+    const auto off = reinterpret_cast<void(*)(void*,u32)>(const_cast<void*>(vt[6]));
+    const auto tick = reinterpret_cast<void(*)(void*)>(const_cast<void*>(vt[13]));
+    auto initialize = []() {
+        sdk_hocket_clear();
+        stamp = 0;
+        for (u32 track = 0; track < 3; ++track) {
+            tracks[track] = MockTrack{};
+            tracks[track].object[1] = track;
+            tracks[track].controls.bpm_x10 = 1200;
+            editor_init(track);
+        }
+        for (u32 sender : {0u, 1u}) {
+            settings(sender).routeWords[0] = hocket_settings::Track::centre(0, 3); // T3
+            settings(sender).routeWords[1] = hocket_settings::Track::centre(1, 0);
+        }
+    };
+    auto advance = [&]() {
+        stamp += 6;
+        for (auto& track : tracks) if (track.held) tick(&track);
+    };
+
+    auto& receiver = tracks[2];
+    for (u32 first : {0u, 1u}) {
+        // Release, reset and all-notes-off each relinquish only this sender's gate.
+        for (u32 method : {6u, 7u, 10u}) {
+            initialize();
+            for (u32 sender : {0u, 1u}) assert(on(&tracks[sender], 60, 0, 0, 96) == 1);
+            advance();
+            assert(receiver.sounding[60] && receiver.attacks == 1);
+            if (method == 6) off(&tracks[first], 60);
+            else reinterpret_cast<void(*)(void*)>(const_cast<void*>(vt[method]))(&tracks[first]);
+            advance();
+            assert(receiver.sounding[60] && receiver.releases == 0);
+            off(&tracks[1-first], 60);
+            advance();
+            assert(!receiver.sounding[60] && receiver.releases == 1);
+            assert(!tracks[0].state.leaseCount && !tracks[1].state.leaseCount);
+        }
+    }
+
+    // Rebuild T3 in the same slot while T1 still owns a gate to the old T3.
+    // T2 immediately opens the same pitch on the replacement. T1's stale
+    // release must leave that new gate sounding until T2 releases it.
+    initialize();
+    on(&tracks[0], 60, 0, 0, 96);
+    advance();
+    assert(receiver.sounding[60]);
+    receiver = MockTrack{};
+    receiver.object[1] = 2;
+    receiver.controls.bpm_x10 = 1200;
+    editor_init(2);
+    on(&tracks[1], 60, 0, 0, 96);
+    advance();
+    off(&tracks[0], 60);
+    advance();
+    assert(receiver.attacks == 1 && receiver.sounding[60] && receiver.releases == 0);
+    off(&tracks[1], 60);
+    advance();
+    assert(!receiver.sounding[60] && receiver.releases == 1);
+    assert(!tracks[0].state.leaseCount && !tracks[1].state.leaseCount);
+    std::puts("PASS: shared destination gate survives either sender's release, reset or all-off and same-slot receiver replacement.");
+}
 int main(){
     check_timing_encoders();
     check_editor_recall();
@@ -305,5 +372,6 @@ int main(){
     for(u32 n=0;n<8;++n) off(&a,n);
     tick(&a);
     assert(!a.held && a.releases==8);
+    check_shared_destination();
     std::puts("PASS: 512 held-key routing cases across Forward and Shuffle and eight-note capacity with a pending silent clock record.");
 }
