@@ -9,10 +9,13 @@
 namespace opxy { namespace platform {
 void* probe_lookup(u32);
 template<class F> F* probe_stock(u32 a) { return reinterpret_cast<F*>(probe_lookup(a)); }
+template<class F, u32 address> F* probe_whole() { return probe_stock<F>(address); }
 }}
+#define stock_whole probe_whole
 #define stock probe_stock
 #include "hocket_probe.cpp"
 #undef stock
+#undef stock_whole
 
 alignas(4) static u8 playerBytes[0x380], voice[0x140];
 static u8 message[24], releaseMessage[17];
