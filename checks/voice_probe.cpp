@@ -9,10 +9,13 @@
 namespace opxy { namespace platform {
 void* probe_lookup(u32);
 template<class F> F* probe_stock(u32 a) { return reinterpret_cast<F*>(probe_lookup(a)); }
+template<class F, u32 address> F* probe_whole() { return probe_stock<F>(address); }
 }}
+#define stock_whole probe_whole
 #define stock probe_stock
 #include "hocket_probe.cpp"
 #undef stock
+#undef stock_whole
 
 alignas(4) static u8 playerBytes[0x380], voice[0x140];
 static u8 message[24], releaseMessage[17];
@@ -74,6 +77,13 @@ static u32 render(void*,i32* out) {
     for (u32 i=0;i<128;i+=2) { out[i]=0x1234567; out[i+1]=-0x1234567; }
     return finishRender;
 }
+#ifdef HOCKET_TEST_IDLE
+static unsigned idle_calls;
+extern "C" int sdk_idle_render(unsigned char* v, i32* out) {
+    ++idle_calls;
+    return render(v, out);
+}
+#endif
 void* opxy::platform::probe_lookup(u32 a) {
     switch (a) {
         case 0x8d5c3eac: return reinterpret_cast<void*>(&role);
@@ -217,6 +227,9 @@ int main() {
     assert(!report(ordinary.bytes));
     retry.bytes[3]=7; assert(!report(retry.bytes));
     onGui=0; simulateAudio(); checkGain();
+#ifdef HOCKET_TEST_IDLE
+    assert(idle_calls > 0);
+#endif
     int status=0; assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
     std::puts("PASS: two-process telemetry, held and released stereo renders, six durations, same-pitch overlap, mid-tail attacks, slot reuse and silence on the final block.");
 }

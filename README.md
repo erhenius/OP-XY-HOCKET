@@ -58,11 +58,10 @@ Stock track linking can trigger a player independently of a Hocket handoff. If y
 
 ## Source and checks
 
-The [machine source](hocket/) implements the playheads and scheduling. The [bundle manifest](machine-bundle.json) declares the pinned SDK commit, patch order and hashes that TE Builder uses. The two patches are included at the repository root. The Open-XY license notice is included in [OPEN-XY-LICENSE](OPEN-XY-LICENSE).
+The [machine source](hocket/) implements the playheads and scheduling. The [bundle manifest](machine-bundle.json) declares the pinned SDK commit, patch order and hashes that TE Builder uses. The three patches are included at the repository root. The Open-XY license notice is included in [OPEN-XY-LICENSE](OPEN-XY-LICENSE).
 
 With the bundle’s patches applied to the pinned SDK, run the host checks from the repository root. Substitute your checkout path for `/path/to/open-xy`.
 
 ```sh
-python3 checks/clocked_playback.py --sdk /path/to/open-xy
-python3 checks/project_state.py --sdk /path/to/open-xy
+python3.12 checks/run.py --sdk /path/to/open-xy
 ```

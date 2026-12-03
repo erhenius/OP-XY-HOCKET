@@ -13,6 +13,7 @@ struct MockTrack {
     unsigned attacks, releases, velocities[128], played[128]; bool sounding[128];
 };
 static MockTrack tracks[3]={};
+static bool installed[3]={true,true,true};
 static void release_stock(void* obj,u32 note) {
     auto& t=*static_cast<MockTrack*>(obj);
     for(u32 i=0;i<t.held;++i) if(t.records[i].root==note && t.records[i].count) {
@@ -64,7 +65,7 @@ void player_clock_pending(void* obj,bool pending) {
 void* player_state(void* obj) {return &static_cast<MockTrack*>(obj)->state;}
 player::Controls player_controls(void* obj) {return static_cast<MockTrack*>(obj)->controls;}
 void* player_object(u32 n,const void* const* vt) {
-    assert(vt==hocket_player()->vtable);return n<3 ? &tracks[n] : nullptr;
+    assert(vt==hocket_player()->vtable);return n<3 && installed[n] ? &tracks[n] : nullptr;
 }
 void player_output(void* obj,player::Display& d) {
     auto& t=*static_cast<MockTrack*>(obj); player_activity(t.records,t.held,d.played);
@@ -136,6 +137,129 @@ static void check_timing_encoders() {
             value=turn(slot,value,count,-1);
         }
     }
+}
+// Two senders converge on the same pitch of a third track. Drive the actual
+// generated player methods; the mock boundary counts audible attacks and releases.
+static void check_shared_destination() {
+    const auto vt = hocket_player()->vtable;
+    const auto on = reinterpret_cast<u32(*)(void*,u32,u32,u32,u32)>(const_cast<void*>(vt[5]));
+    const auto off = reinterpret_cast<void(*)(void*,u32)>(const_cast<void*>(vt[6]));
+    const auto tick = reinterpret_cast<void(*)(void*)>(const_cast<void*>(vt[13]));
+    auto initialize = []() {
+        sdk_hocket_clear();
+        stamp = 0;
+        for (u32 track = 0; track < 3; ++track) {
+            tracks[track] = MockTrack{};
+            tracks[track].object[1] = track;
+            tracks[track].controls.bpm_x10 = 1200;
+            editor_init(track);
+        }
+        for (u32 sender : {0u, 1u}) {
+            settings(sender).routeWords[0] = hocket_settings::Track::centre(0, 3); // T3
+            settings(sender).routeWords[1] = hocket_settings::Track::centre(1, 0);
+        }
+    };
+    auto advance = [&]() {
+        stamp += 6;
+        for (auto& track : tracks) if (track.held) tick(&track);
+    };
+
+    auto& receiver = tracks[2];
+    for (u32 first : {0u, 1u}) {
+        // Release, reset and all-notes-off each relinquish only this sender's gate.
+        for (u32 method : {6u, 7u, 10u}) {
+            initialize();
+            for (u32 sender : {0u, 1u}) assert(on(&tracks[sender], 60, 0, 0, 96) == 1);
+            advance();
+            assert(receiver.sounding[60] && receiver.attacks == 1);
+            if (method == 6) off(&tracks[first], 60);
+            else reinterpret_cast<void(*)(void*)>(const_cast<void*>(vt[method]))(&tracks[first]);
+            advance();
+            assert(receiver.sounding[60] && receiver.releases == 0);
+            off(&tracks[1-first], 60);
+            advance();
+            assert(!receiver.sounding[60] && receiver.releases == 1);
+            assert(!tracks[0].state.leaseCount && !tracks[1].state.leaseCount);
+        }
+    }
+
+    // Rebuild T3 in the same slot while T1 still owns a gate to the old T3.
+    // T2 immediately opens the same pitch on the replacement. T1's stale
+    // release must leave that new gate sounding until T2 releases it.
+    initialize();
+    on(&tracks[0], 60, 0, 0, 96);
+    advance();
+    assert(receiver.sounding[60]);
+    receiver = MockTrack{};
+    receiver.object[1] = 2;
+    receiver.controls.bpm_x10 = 1200;
+    editor_init(2);
+    on(&tracks[1], 60, 0, 0, 96);
+    advance();
+    off(&tracks[0], 60);
+    advance();
+    assert(receiver.attacks == 1 && receiver.sounding[60] && receiver.releases == 0);
+    off(&tracks[1], 60);
+    advance();
+    assert(!receiver.sounding[60] && receiver.releases == 1);
+    assert(!tracks[0].state.leaseCount && !tracks[1].state.leaseCount);
+    std::puts("PASS: shared destination gate survives either sender's release, reset or all-off and same-slot receiver replacement.");
+}
+static void check_instance_changes() {
+    const auto vt = hocket_player()->vtable;
+    const auto on = reinterpret_cast<u32(*)(void*,u32,u32,u32,u32)>(const_cast<void*>(vt[5]));
+    const auto off = reinterpret_cast<void(*)(void*,u32)>(const_cast<void*>(vt[6]));
+    const auto tick = reinterpret_cast<void(*)(void*)>(const_cast<void*>(vt[13]));
+    auto build = [](u32 track) {
+        tracks[track] = MockTrack{};
+        tracks[track].object[1] = track;
+        tracks[track].controls.bpm_x10 = 1200;
+        installed[track] = true;
+        editor_init(track);
+    };
+    auto run = [&](unsigned count) {
+        for (u32 n=0; n<count; ++n) {
+            stamp += 6;
+            for (u32 k=0;k<3;++k) if (installed[k] && tracks[k].held) tick(&tracks[k]);
+        }
+    };
+    auto route = [](u32 source, u32 delay) {
+        settings(source).routeWords[0]=hocket_settings::Track::centre(0,3);
+        settings(source).routeWords[1]=hocket_settings::Track::centre(1,delay);
+    };
+    auto init = [&]() {
+        sdk_hocket_clear();
+        for (u32 i=0;i<3;++i) build(i);
+    };
+    auto& receiver=tracks[2];
+    for (u32 method : {0u,7u,10u}) {
+        init(); route(0,3);
+        on(&tracks[0],60,0,0,88); run(5); off(&tracks[0],60);
+        if (!method) build(2);
+        else reinterpret_cast<void(*)(void*)>(const_cast<void*>(vt[method]))(&receiver);
+        // A new local key remains independent of the old delayed T1 attack.
+        on(&receiver,64,0,0,97); run(100);
+        assert(!receiver.played[60] && receiver.played[64]==1 && receiver.sounding[64]);
+        off(&receiver,64);
+        on(&tracks[0],62,0,0,90); run(65); assert(receiver.sounding[62]);
+        off(&tracks[0],62); run(66); assert(!receiver.sounding[62]);
+    }
+    for (bool another : {false,true}) {
+        init(); route(0,0); route(1,0);
+        on(&tracks[0],60,0,0,90);
+        if (another) on(&tracks[1],60,0,0,85);
+        run(2); assert(receiver.sounding[60]);
+        // A factory replacement may remove T1's lease table before any
+        // old-sender callback gets to release the remote note.
+        installed[0]=false;
+        run(2); assert(receiver.sounding[60]==another);
+        if (another) off(&tracks[1],60);
+        run(2); assert(!receiver.sounding[60] && receiver.releases==1);
+        build(0); route(0,0); on(&tracks[0],60,0,0,80); run(2);
+        assert(receiver.sounding[60]); off(&tracks[0],60); run(2);
+        assert(!receiver.sounding[60] && receiver.releases==2);
+    }
+    std::puts("PASS: delayed gates across receiver rebuild/reset/all-off, source removal, shared ownership and immediate slot reuse.");
 }
 int main(){
     check_timing_encoders();
@@ -305,5 +429,7 @@ int main(){
     for(u32 n=0;n<8;++n) off(&a,n);
     tick(&a);
     assert(!a.held && a.releases==8);
+    check_shared_destination();
+    check_instance_changes();
     std::puts("PASS: 512 held-key routing cases across Forward and Shuffle and eight-note capacity with a pending silent clock record.");
 }

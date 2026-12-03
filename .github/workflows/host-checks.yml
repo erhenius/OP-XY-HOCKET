@@ -1,0 +1,36 @@
+name: Hocket host checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Read the SDK revision
+        id: sdk
+        run: |
+          echo "ref=$(jq -er .sdkCommit machine-bundle.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: etcetc000/open-xy
+          ref: ${{ steps.sdk.outputs.ref }}
+          path: build/open-xy
+          persist-credentials: false
+      - name: Verify the patch digests and apply them in order
+        shell: python
+        run: |
+          from pathlib import Path
+          import hashlib, json, subprocess
+          for patch in json.loads(Path('machine-bundle.json').read_text())['patches']:
+              path = Path(patch['path']).resolve()
+              assert hashlib.sha256(path.read_bytes()).hexdigest() == patch['sha256']
+              subprocess.run(['git', 'apply', '--whitespace=nowarn', path], cwd='build/open-xy', check=True)
+      - name: Run host verification
+        run: |
+          python3.12 checks/run.py --sdk build/open-xy
