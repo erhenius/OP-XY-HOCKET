@@ -8,6 +8,10 @@ In this example, all eight tracks use **Note**. T1 sends to T2, T2 sends to T3, 
 
 **[Illustrated player manual (PDF)](docs/Hocket-Manual.pdf)** · **[Release notes](RELEASE.md)**
 
+**SDK 1.42 collection build.** The Open-XY 0.0.8 collection for OP-XY OS 1.2.1 includes Hocket as `hocket`. A fresh build reproduced the baseline firmware digest. For a standalone build, use this repository’s documented SDK requirements. [Collection build and verification](https://github.com/erhenius/OP-XY-Mic-Trigger/blob/c6eddfa88a5ca1095d13f3c20a773ff55aa68e36/docs/BUILDING.md#sdk-142-collection-build)
+
+The standalone review bundle targets Open-XY SDK 1.43 at `1059d7ae`. Device verification of this revision is pending.
+
 ## Install with TE Builder
 
 1. Download the Hocket release ZIP, or use **Code → Download ZIP** on GitHub.
@@ -58,9 +62,9 @@ Stock track linking can trigger a player independently of a Hocket handoff. If y
 
 ## Source and checks
 
-The [machine source](hocket/) implements the playheads and scheduling. The [bundle manifest](machine-bundle.json) declares the pinned SDK commit, patch order and hashes that TE Builder uses. The three patches are included at the repository root. The Open-XY license notice is included in [OPEN-XY-LICENSE](OPEN-XY-LICENSE).
+The [machine source](hocket/) implements the playheads and scheduling. The [bundle manifest](machine-bundle.json) declares the pinned SDK commit, patch order and hashes that TE Builder uses. The integration patch is included at the repository root. The Open-XY license notice is included in [OPEN-XY-LICENSE](OPEN-XY-LICENSE).
 
-With the bundle’s patches applied to the pinned SDK, run the host checks from the repository root. Substitute your checkout path for `/path/to/open-xy`.
+With the bundle’s patch applied to the pinned SDK, run the host checks from the repository root. Substitute your checkout path for `/path/to/open-xy`.
 
 ```sh
 python3.12 checks/run.py --sdk /path/to/open-xy

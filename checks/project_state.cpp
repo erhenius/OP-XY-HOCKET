@@ -41,6 +41,19 @@ void sdk_project_locks_write(void*) {}
 void sdk_project_locks_begin() {}
 void sdk_project_locks_byte(u32) {}
 void sdk_project_locks_loaded(void*,u32) {}
+opxy::u32 sdk_project_players_size() { return 0; }
+void sdk_project_players_write(void*) {}
+void sdk_project_players_begin() {}
+void sdk_project_players_entry(opxy::u32) {}
+void sdk_project_players_id(const char*, opxy::u32) {}
+void sdk_project_players_state() {}
+void sdk_project_players_byte(opxy::u32) {}
+void sdk_project_players_end(opxy::u32) {}
+void sdk_project_players_loaded(void*, opxy::u32) {}
+opxy::u32 sdk_project_players_room(opxy::u32) { return 0; }
+void sdk_project_players_part(opxy::u32) {}
+void sdk_project_players_kept(opxy::u32, const char*, opxy::u32) {}
+void sdk_project_players_words() {}
 bool sdk_hocket_save(const void* p,u8* dst) {
     return setups.snapshot(active,p,dst);
 }

@@ -3,7 +3,7 @@
   "name": "Hocket",
   "id": "hocket",
   "mode": "combined",
-  "sdkCommit": "5266e9065c01e52441dd2f0ac248068a47638a6a",
+  "sdkCommit": "1059d7ae510f6615bb988b99433f5817a9c36d83",
   "machine": "hocket",
   "claims": [
     "hook:0x8d57d6c8",
@@ -17,16 +17,8 @@
   ],
   "patches": [
     {
-      "path": "hocket-player.patch",
-      "sha256": "432fcd1a09b527672560c6ef6b27c4eed8c3579395cccbb5d8fb906188524350"
-    },
-    {
-      "path": "hocket-voice-probe.patch",
-      "sha256": "317b944539f7fe1b6c6d900592617035c5aa3b701bf4bf2e43e7262f60f84d97"
-    },
-    {
-      "path": "hocket-lifecycle.patch",
-      "sha256": "5be112976195e90cc8f64662d7961e6a4fc7905c76e5e675d1ffe9548da71f4f"
+      "path": "hocket-sdk-1.43.patch",
+      "sha256": "200005ef6720e47013545d223ea765d8f76d019ecd55a48fe9ebc580d6b55ecf"
     }
   ]
 }

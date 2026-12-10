@@ -34,3 +34,30 @@ jobs:
       - name: Run host verification
         run: |
           python3.12 checks/run.py --sdk build/open-xy
+
+  blackfin:
+    runs-on: windows-latest
+    steps:
+      - name: Preserve source line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - name: Read the SDK revision
+        id: sdk
+        shell: bash
+        run: echo "ref=$(jq -er .sdkCommit candidate/machine-bundle.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: etcetc000/open-xy
+          ref: ${{ steps.sdk.outputs.ref }}
+          path: open-xy
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: git -C open-xy apply ../candidate/hocket-sdk-1.43.patch
+      - run: python open-xy/sdk.py toolchain fetch
+      - name: Link the standalone module
+        run: python open-xy/sdk.py compile --machine candidate/hocket --memory expanded --out "${{ runner.temp }}/standalone-module"
