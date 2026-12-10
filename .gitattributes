@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# TE Builder verifies patch bytes before applying them to the SDK.
+*.patch -text

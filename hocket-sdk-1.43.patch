@@ -1,6 +1,105 @@
+diff --git a/sdk/platform/opxy-1.2.1/hocket_grid_view.hpp b/sdk/platform/opxy-1.2.1/hocket_grid_view.hpp
+new file mode 100644
+index 00000000..8da2dde2
+--- /dev/null
++++ b/sdk/platform/opxy-1.2.1/hocket_grid_view.hpp
+@@ -0,0 +1,93 @@
++// Stock only exposes matrix setters on leaves. Move each bound leaf on a
++// visibility transition and keep the inactive grid out of the playhead frame.
++struct GridView {
++    typedef opxy::u32 u32;
++    typedef opxy::i32 i32;
++    typedef opxy::screen::Leaf Leaf;
++    typedef opxy::screen::Base Base;
++    struct Item { Leaf* node; i32 x; bool shown; };
++    enum { number, knob, cell, on, ink, dim, play, cellParts };
++    enum { back, rule, title, bankLabel, hint, mode, pressIcon, orderLabel, captureIcon, captureLabel, cancelIcon, commonCount };
++    Item common[commonCount], cells[8][cellParts];
++    i32 previous[8];
++    u32 bank, timing;
++    bool shuffled, recording, wasSpray;
++    static void bind(Item& item,Base* base,const char* name,bool text) {
++        using namespace opxy::screen;
++        void* node=find(base,name);
++        if (text) item.node=text_node(node);
++        else if (PathNode* p=path_node(node)) item.node=&p->leaf;
++        if (item.node) item.x=item.node->matrix[6];
++        item.shown=true;
++    }
++    static void show(Item& item,bool visible) {
++        if (!item.node || item.shown==visible) return;
++        const u32 at[1]={6};
++        const i32 value[1]={item.x+(visible?0:(640<<10))};
++        opxy::screen::set_words(item.node,at,value);
++        item.shown=visible;
++    }
++    static void write(Item& item,const char* value) {
++        if (item.node) opxy::screen::set_text(item.node,value);
++    }
++    void init(Base* base) {
++        static const char* const names[]={"grid_back","grid_rule","grid_title","grid_bank","grid_hint","grid_mode","grid_k1","grid_order","grid_k3","grid_capture","grid_k4"};
++        for (u32 k=0;k<commonCount;++k) bind(common[k],base,names[k],k>=title && k!=pressIcon && k!=captureIcon && k!=cancelIcon);
++        static const char prefixes[][12]={"grid_num","grid_knob","grid_cell","grid_on","grid_ink","grid_dim","grid_play"};
++        for (u32 i=0;i<8;++i) {
++            previous[i]=100;
++            for (u32 k=0;k<cellParts;++k) {
++                char id[16];
++                u32 j=0;
++                for (;prefixes[k][j];++j) id[j]=prefixes[k][j];
++                id[j++]='0'+i; id[j]=0;
++                bind(cells[i][k],base,id,k==number || k==ink || k==dim);
++            }
++        }
++        bank=3;
++    }
++    void frame(const hocket::Grid& g,bool rest,u32 cursor,bool spray) {
++        const u32 page=g.page;
++        if (!page && !bank) return;
++        const bool visible=page!=0;
++        if (bank!=page) {
++            for (u32 k=0;k<commonCount;++k) show(common[k],visible);
++            if (visible) write(common[bankLabel],page==1?"slots 1-4":"slots 5-8");
++        }
++        if (visible && (bank!=page || timing!=rest)) write(common[mode],rest?"Rest":"Skip");
++        if (visible && (bank!=page || shuffled!=g.shuffle || wasSpray!=spray)) {
++            shuffled=g.shuffle;
++            write(common[orderLabel],shuffled?"Shuffle":(spray?"Scatter":"Forward"));
++        }
++        const bool armed=visible && g.capture.armed();
++        show(common[cancelIcon],armed);
++        hocket::Take take={};
++        if (armed && !g.capture.read(take)) return;
++        if (visible && (bank!=page || recording!=armed || wasSpray!=spray)) {
++            write(common[captureLabel],armed?"Keep":"Capture");
++            write(common[hint],armed?"Cancel":"shift-turn mute");
++            write(common[title],armed?"capture / play notes":(spray?"spray / semitones":"arp / semitones"));
++        }
++        recording=armed;
++        wasSpray=spray;
++        const u32 mask=armed?take.mask():g.mask();
++        for (u32 i=0;i<8;++i) {
++            Item* parts=cells[i];
++            const bool enabled=(mask&(1u<<i))!=0;
++            show(parts[number],visible); show(parts[cell],visible);
++            show(parts[knob],visible && page==1+i/4);
++            show(parts[on],visible && enabled);
++            show(parts[ink],visible && enabled);
++            show(parts[dim],visible && !enabled);
++            show(parts[play],visible && !armed && cursor==i+1);
++            const i32 value=armed?take.pitch(i):g.pitch(i);
++            if (visible && previous[i]!=value) {
++                previous[i]=value;
++                write(parts[ink],pitch_text(previous[i]));
++                write(parts[dim],pitch_text(previous[i]));
++            }
++        }
++        timing=rest;
++        bank=page;
++    }
++};
 diff --git a/sdk/platform/opxy-1.2.1/hocket_panel.hpp b/sdk/platform/opxy-1.2.1/hocket_panel.hpp
 new file mode 100644
-index 0000000..7f1bb8c
+index 00000000..7f1bb8c7
 --- /dev/null
 +++ b/sdk/platform/opxy-1.2.1/hocket_panel.hpp
 @@ -0,0 +1,418 @@
@@ -424,7 +523,7 @@ index 0000000..7f1bb8c
 +}
 diff --git a/sdk/platform/opxy-1.2.1/hocket_pitch_axis.hpp b/sdk/platform/opxy-1.2.1/hocket_pitch_axis.hpp
 new file mode 100644
-index 0000000..af7f0cc
+index 00000000..af7f0cc5
 --- /dev/null
 +++ b/sdk/platform/opxy-1.2.1/hocket_pitch_axis.hpp
 @@ -0,0 +1,51 @@
@@ -481,10 +580,10 @@ index 0000000..af7f0cc
 +}
 diff --git a/sdk/platform/opxy-1.2.1/hocket_probe.cpp b/sdk/platform/opxy-1.2.1/hocket_probe.cpp
 new file mode 100644
-index 0000000..5dda2bc
+index 00000000..5a549353
 --- /dev/null
 +++ b/sdk/platform/opxy-1.2.1/hocket_probe.cpp
-@@ -0,0 +1,218 @@
+@@ -0,0 +1,220 @@
 +#include "hocket_probe.hpp"
 +#include "hocket_probe_voice.hpp"
 +#include "player_activity.hpp"
@@ -539,7 +638,7 @@ index 0000000..5dda2bc
 +}
 +void send_report(const u8* p,u32 size) {
 +    // Stock's 0xb5 status sender at 8d4d699c uses this queue and addressing.
-+    stock<Enqueue>(0x11a00ec0)(platform::at<void>(0x841460b4),reportType,p,size,0,255,255);
++    platform::stock_whole<Enqueue, 0x11a00ec0>()(platform::at<void>(0x841460b4),reportType,p,size,0,255,255);
 +}
 +bool report(const u8* m) {
 +    const u8* p=m+4;
@@ -584,6 +683,7 @@ index 0000000..5dda2bc
 +void* sdk_hprobe_fresh(u8*,const u8*,u32) __asm__("sdk_hprobe_fresh");
 +void sdk_hprobe_pending(void*,u32) __asm__("sdk_hprobe_pending");
 +void* sdk_hprobe_promote(u8*,const u8*,u32) __asm__("sdk_hprobe_promote");
++int sdk_idle_render(unsigned char*, i32*) __asm__("sdk_idle_render") __attribute__((weak));
 +u32 sdk_hprobe_render(void*,i32*) __asm__("sdk_hprobe_render");
 +
 +void sdk_hprobe_release(u32 source,u32 dest,u32 owner,u32 fade,u32 start) {
@@ -632,7 +732,7 @@ index 0000000..5dda2bc
 +    return result;
 +}
 +u32 sdk_hprobe_queue(void* queue,u32 type,const u8* p,u32 n,u32 flags,u32 src,u32 dst) {
-+    auto send=stock<Enqueue>(0x11a00ec0);
++    auto send=platform::stock_whole<Enqueue, 0x11a00ec0>();
 +    if (!sending.owner || type!=0x98 || n!=8 || p[0]!=sending.dest)
 +        return send(queue,type,p,n,flags,src,dst);
 +    alignas(4) u8 extended[20];
@@ -670,7 +770,8 @@ index 0000000..5dda2bc
 +    const bool fading=index<watches.size && watches.entries[index].active.fade;
 +    const hprobe::Block block=watches.begin(index,fading ? sdk_voice_ticks() : 0);
 +    const Tag t=block.tag;
-+    const u32 result=stock<u32(void*,i32*)>(0x8d51bbaa)(voice,output);
++    const u32 result = sdk_idle_render ? sdk_idle_render(static_cast<u8*>(voice), output)
++                                      : stock<u32(void*,i32*)>(0x8d51bbaa)(voice,output);
 +    block.apply(output);
 +    if (result && t.owner) watches.remove(watches.find(voice));
 +    if (t.owner && block.first) {
@@ -705,7 +806,7 @@ index 0000000..5dda2bc
 +}
 diff --git a/sdk/platform/opxy-1.2.1/hocket_probe.hpp b/sdk/platform/opxy-1.2.1/hocket_probe.hpp
 new file mode 100644
-index 0000000..20cc0ce
+index 00000000..20cc0ce2
 --- /dev/null
 +++ b/sdk/platform/opxy-1.2.1/hocket_probe.hpp
 @@ -0,0 +1,10 @@
@@ -721,7 +822,7 @@ index 0000000..20cc0ce
 +}
 diff --git a/sdk/platform/opxy-1.2.1/hocket_probe_hooks.s b/sdk/platform/opxy-1.2.1/hocket_probe_hooks.s
 new file mode 100644
-index 0000000..79ef1ba
+index 00000000..79ef1ba5
 --- /dev/null
 +++ b/sdk/platform/opxy-1.2.1/hocket_probe_hooks.s
 @@ -0,0 +1,46 @@
@@ -773,7 +874,7 @@ index 0000000..79ef1ba
 +.size sdk_hprobe_pending_hook, .-sdk_hprobe_pending_hook
 diff --git a/sdk/platform/opxy-1.2.1/hocket_probe_voice.hpp b/sdk/platform/opxy-1.2.1/hocket_probe_voice.hpp
 new file mode 100644
-index 0000000..b3415d8
+index 00000000..b3415d81
 --- /dev/null
 +++ b/sdk/platform/opxy-1.2.1/hocket_probe_voice.hpp
 @@ -0,0 +1,111 @@
@@ -890,7 +991,7 @@ index 0000000..b3415d8
 +}
 diff --git a/sdk/platform/opxy-1.2.1/hocket_project_format.hpp b/sdk/platform/opxy-1.2.1/hocket_project_format.hpp
 new file mode 100644
-index 0000000..ef8cf28
+index 00000000..ef8cf287
 --- /dev/null
 +++ b/sdk/platform/opxy-1.2.1/hocket_project_format.hpp
 @@ -0,0 +1,3 @@
@@ -898,36 +999,36 @@ index 0000000..ef8cf28
 +namespace hocket_format { constexpr unsigned old_track_bytes=16, track_bytes=18, track_count=8;
 +constexpr unsigned hocket_bytes=track_bytes*track_count, hocket_reserve=264; }
 diff --git a/sdk/platform/opxy-1.2.1/hocket_renderer.hpp b/sdk/platform/opxy-1.2.1/hocket_renderer.hpp
-index f5e49b1..c93c108 100644
---- a/sdk/platform/opxy-1.2.1/hocket_renderer.hpp
+new file mode 100644
+index 00000000..c93c108c
+--- /dev/null
 +++ b/sdk/platform/opxy-1.2.1/hocket_renderer.hpp
-@@ -15,20 +15,98 @@ static const char* pitch_text(opxy::i32 n) {
- }
--#include "hocket_grid_view.hpp"
+@@ -0,0 +1,222 @@
++// Included inside the generated Hocket unit's anonymous namespace.
++static const char* pitch_text(opxy::i32 n) {
++    static const char* const names[]={
++        "-48","-47","-46","-45","-44","-43","-42","-41","-40","-39","-38","-37",
++        "-36","-35","-34","-33","-32","-31","-30","-29","-28","-27","-26","-25",
++        "-24","-23","-22","-21","-20","-19","-18","-17","-16","-15","-14","-13",
++        "-12","-11","-10","-9","-8","-7","-6","-5","-4","-3","-2","-1",
++        "0","+1","+2","+3","+4","+5","+6","+7","+8","+9","+10","+11",
++        "+12","+13","+14","+15","+16","+17","+18","+19","+20","+21","+22","+23",
++        "+24","+25","+26","+27","+28","+29","+30","+31","+32","+33","+34","+35",
++        "+36","+37","+38","+39","+40","+41","+42","+43","+44","+45","+46","+47",
++        "+48"
++    };
++    return names[n+48];
++}
 +#include "hocket_panel.hpp"
- struct Renderer {
--    typedef opxy::u32 u32;
--    typedef opxy::i32 i32;
--    typedef opxy::screen::Base Base;
--    typedef opxy::screen::Leaf Leaf;
--    enum { texts=18, paths=24 };
++struct Renderer {
 +    using u32=opxy::u32;
 +    using i32=opxy::i32;
 +    using Node=hocket_panel::Node;
 +    using Base=opxy::screen::Base;
 +    using Leaf=opxy::screen::Leaf;
 +    struct Item { Leaf* node; i32 x,y; const char* previous; };
-     struct Object {
-         Base base;
--        Leaf* labels[texts];
--        Leaf* shapes[paths];
--        i32 home[paths];
--        const char* previous[texts];
--        GridView editor;
--        Leaf* diagnostic;
--        u32 lit, lastDiagnostic;
--        u32 watchedTrack, watchedClock, changedAt;
--        bool watchingClock;
++    struct Object {
++        Base base;
 +        Item items[hocket_panel::nodeCount];
 +        bool editorOpen, chartReady, chartVisible;
 +        u32 chartMask;
@@ -1014,21 +1115,12 @@ index f5e49b1..c93c108 100644
 +                show(static_cast<Node>(i),open);
 +            editorOpen=open;
 +        }
-     };
-@@ -36,110 +114,107 @@ struct Renderer {
-         using namespace opxy::screen;
++    };
++    static void init(Object* o) {
++        using namespace opxy::screen;
 +        using namespace hocket_panel;
-         clear(o);
-         if (!o->base.svg) return;
--        static const char* const names[texts]={"page","playhead","rate","gate","origin","dest_a","delay_a","dest_b","delay_b","hint","semi_1","semi_2","semi_3","arp_send","arp_repeat","semi_0","pitch_label","pitch_value"};
--        for (u32 i=0;i<texts;++i)
--            o->labels[i]=text_node(find(&o->base,names[i]));
--        for (u32 i=0;i<paths;++i) {
--            char id[]="hocket_dot_00";
--            if (i<10) { id[11]='0'+i; id[12]=0; }
--            else { id[11]='0'+i/10; id[12]='0'+i%10; }
--            PathNode* p=path_node(find(&o->base,id));
--            if (p) { o->shapes[i]=&p->leaf; o->home[i]=p->leaf.matrix[6]; }
++        clear(o);
++        if (!o->base.svg) return;
 +        for (u32 i=0;i<nodeCount;++i) {
 +            const Binding& binding=bindings[i];
 +            void* raw=find(&o->base,binding.name);
@@ -1036,11 +1128,7 @@ index f5e49b1..c93c108 100644
 +            if (binding.text) item.node=text_node(raw);
 +            else if (PathNode* p=path_node(raw)) item.node=&p->leaf;
 +            if (item.node) { item.x=item.node->matrix[6]; item.y=item.node->matrix[7]; }
-         }
--        o->editor.init(&o->base);
--        o->diagnostic=text_node(find(&o->base,"release_status"));
--        o->lastDiagnostic=~0u;
--        o->lit=~0u;
++        }
 +        for (u32 i=0;i<8;++i) {
 +            o->centre_in_cell(inkIds[i],cellOnIds[i]);
 +            o->centre_in_cell(dimIds[i],cellOnIds[i]);
@@ -1077,70 +1165,18 @@ index f5e49b1..c93c108 100644
 +        o.footer(1,true,armed?"":"Playhead");
 +        o.footer(2,true,armed?"Keep":"Capture");
 +        o.footer(3,true,armed?"Cancel":(grid.editEnabled?"Edit on/off":"Edit pitch"));
-     }
--    static void frame(Object* o, i32) {
++    }
 +    static void frame(Object* o,i32) {
-         using namespace opxy::screen;
-         using namespace hocket;
++        using namespace opxy::screen;
++        using namespace hocket;
 +        using namespace hocket_panel;
-         const u32 track=selected_track();
++        const u32 track=selected_track();
 +        if (track>=8 || !o->base.svg) return;
-         void* object=opxy::platform::player_object(track,hocket_player_vtable);
--        if (!object || track>=8 || !o->base.svg) return;
--        const auto c=opxy::platform::player_controls(object);
++        void* object=opxy::platform::player_object(track,hocket_player_vtable);
 +        if (!object) return;
 +        const auto c=authored_controls(object);
 +        const Grid& grid=settings(track).grid;
-         const State& s=state(object);
--        const Grid& grid=grids[track];
--        const bool rests=(c.clicks[3]&1)!=0;
--        const Playhead head=playhead(c);
--        const bool spray=head==Playhead::spray;
--        o->editor.frame(grid,rests,s.cursor,spray);
--        if (grid.page) { opxy::screen::draw(&o->base); return; }
--        const bool arp=head!=Playhead::note;
--        static const char* const tails[]={"1 s","2 s","3 s","5 s","250 ms","500 ms"};
--        const u32 a=choice(c.shift_value[0],9), b=choice(c.shift_value[2],9);
--        const char* hint=probe_text(s.probe);
--        static const char* const messages[][8]={
--            {"send pending / T1", "send pending / T2", "send pending / T3", "send pending / T4", "send pending / T5", "send pending / T6", "send pending / T7", "send pending / T8"},
--            {"sent to T1", "sent to T2", "sent to T3", "sent to T4", "sent to T5", "sent to T6", "sent to T7", "sent to T8"},
--            {"no Hocket at T1", "no Hocket at T2", "no Hocket at T3", "no Hocket at T4", "no Hocket at T5", "no Hocket at T6", "no Hocket at T7", "no Hocket at T8"},
--            {"received from T1", "received from T2", "received from T3", "received from T4", "received from T5", "received from T6", "received from T7", "received from T8"},
--        };
--        switch(s.route) {
--            case Route::off: break;
--            case Route::pending: hint=messages[0][s.routeTrack]; break;
--            case Route::delivered: hint=messages[1][s.routeTrack]; break;
--            case Route::missing: hint=messages[2][s.routeTrack]; break;
--            case Route::received: hint=messages[3][s.routeTrack]; break;
--            case Route::full: hint="Hocket queue full"; break;
--        }
--        if (c.shift && s.eventCount) {
--            const u32 now=sdk_voice_ticks();
--            if (!o->watchingClock || track!=o->watchedTrack || s.clock!=o->watchedClock) {
--                o->watchedTrack=track;
--                o->watchedClock=s.clock;
--                o->changedAt=now;
--            }
--            o->watchingClock=true;
--            // 764 counter units is about a quarter second at 400 MHz.
--            if (now-o->changedAt>=764) hint="pending / clock stalled";
--        } else o->watchingClock=false;
--        const char* const values[texts]={
--            c.shift?"shift / handoffs":(arp?(rests?"playhead / Rest":"playhead / Skip"):"playhead"),spray?"Spray":(arp?"Arp":"Note"),arp?rates[choice(c.value[2],4)]:"-",arp?gates[choice(c.value[3],4)]:"held",
--            tracks[track+1], tracks[a],a?delays[choice(c.shift_value[1],11)]:"",tracks[b],b?delays[choice(c.shift_value[3],11)]:"",
--            hint,
--            arp && (grid.mask()&2)?pitch_text(grid.pitch(1)):"",arp && (grid.mask()&4)?pitch_text(grid.pitch(2)):"",arp && (grid.mask()&8)?pitch_text(grid.pitch(3)):"",
--            arp && !c.shift ? ((c.clicks[0]&1)?"Steps":"Root") : "",
--            arp && !c.shift ? (spray?tails[grid.tail]:((c.clicks[2]&1)?"Repeat":"Once")) : "",
--            arp?((grid.mask()&1)?pitch_text(grid.pitch(0)):""):"0",
--            spray?"Transpose":"Pitch",spray?pitch_text(grid.transpose):"Slots 1-8"
--        };
--        for (u32 i=0;i<texts;++i) {
--            if (!o->labels[i] || o->previous[i]==values[i]) continue;
--            set_text(o->labels[i],values[i]);
--            o->previous[i]=values[i];
++        const State& s=state(object);
 +        const Playhead mode=playhead(c);
 +        const bool note=mode==Playhead::note, spray=mode==Playhead::spray, shift=c.shift;
 +        o->editor(grid.page!=0);
@@ -1158,39 +1194,7 @@ index f5e49b1..c93c108 100644
 +            o->show(mainLabelIds[i],visible); o->show(mainValueIds[i],visible);
 +            o->show(mainKnobIds[i],visible && !shift && !(i==3 && note));
 +            if (visible) o->text(mainValueIds[i],values[i]);
-         }
--        if (o->diagnostic) {
--            u32 status=0;
--            if (c.shift) {
--                opxy::player::Display d={};
--                opxy::platform::player_output(object,d);
--                const bool stock=(d.played[0]|d.played[1]|d.played[2]|d.played[3])!=0;
--                status=0x1000u|(static_cast<u32>(s.keyCount)<<5)|(s.sounding<<1)|stock;
--            }
--            if (status!=o->lastDiagnostic) {
--                char line[]="keys 0   voices 0   stock 0";
--                line[5]+=(status>>5)&15;
--                line[16]+=(status>>1)&15;
--                line[26]+=status&1;
--                set_text(o->diagnostic,status?line:"");
--                o->lastDiagnostic=status;
--            }
--        }
--        const u32 cursor=s.cursor;
--        u32 lit=arp?(grid.mask()&15u):1u;
--        if (cursor>=1 && cursor<=(arp?4u:1u)) lit|=1u<<(3+cursor);
--        lit|=c.shift ? (0x3fu<<12) : (0xfu<<8);
--        if (arp && !c.shift) lit|=15u<<20;
--        if (a) lit|=1u<<18;
--        if (b) lit|=1u<<19;
--        if (o->lit!=lit) {
--            for (u32 i=0;i<paths;++i) {
--                if (!o->shapes[i] || !((lit^o->lit)&(1u<<i))) continue;
--                const u32 at[1]={6};
--                const i32 value[1]={o->home[i]+((lit & (1u<<i))?0:(1024<<10))};
--                set_words(o->shapes[i],at,value);
--            }
--            o->lit=lit;
++        }
 +        for (u32 i=0;i<3;++i) o->show(modeIconIds[i],i==static_cast<u32>(mode));
 +        o->text(originTrack,tracks[track+1]); o->show(noteWire,note);
 +        o->chart(grid,!note);
@@ -1203,7 +1207,7 @@ index f5e49b1..c93c108 100644
 +            o->show(knockoutIds[i],shift);
 +            o->show(routeKnobIds[2*i],shift); o->show(routeKnobIds[2*i+1],shift);
 +            o->text(destIds[i],tracks[target]); o->text(delayIds[i],target?delays[choice(c.shift_value[2*i+1],delayChoices)]:"");
-         }
++        }
 +        static const char* const tails[]={"Decay  1 s","Decay  2 s","Decay  3 s","Decay  5 s","Decay  250 ms","Decay  500 ms"};
 +        o->footer(0,false,!note && !shift?((c.clicks[0]&1)?"Steps":"Root"):"");
 +        o->footer(1,false,shift?"":"Semitones");
@@ -1219,10 +1223,12 @@ index f5e49b1..c93c108 100644
 +        if (s.route==Route::full) status="Hocket queue full";
 +        if (s.route==Route::pending) status="handoff pending";
 +        o->text(statusLine,status); o->show(statusLine,shift);
-         opxy::screen::draw(&o->base);
++        opxy::screen::draw(&o->base);
++    }
++};
 diff --git a/sdk/platform/opxy-1.2.1/hocket_settings.hpp b/sdk/platform/opxy-1.2.1/hocket_settings.hpp
 new file mode 100644
-index 0000000..eee9aee
+index 00000000..eee9aeef
 --- /dev/null
 +++ b/sdk/platform/opxy-1.2.1/hocket_settings.hpp
 @@ -0,0 +1,84 @@
@@ -1311,32 +1317,53 @@ index 0000000..eee9aee
 +};
 +}
 diff --git a/sdk/platform/opxy-1.2.1/lock_handles.cpp b/sdk/platform/opxy-1.2.1/lock_handles.cpp
-index 05f69e3..1b9e38b 100644
+index 05f69e34..1b9e38b0 100644
 --- a/sdk/platform/opxy-1.2.1/lock_handles.cpp
 +++ b/sdk/platform/opxy-1.2.1/lock_handles.cpp
-@@ -376,3 +376,6 @@ u32 sdk_lock_step(u32 project, u32 track, u32 position) {
+@@ -374,7 +374,10 @@ u32 sdk_lock_step(u32 project, u32 track, u32 position) {
+     return result;
+ }
  
 +#include "hocket_project_format.hpp"
 +extern "C" bool sdk_hocket_save(const void*,opxy::u8*) __asm__("sdk_hocket_save") __attribute__((weak));
  u32 sdk_step_locks_size(void* project, u32 budget) {
 +    if (sdk_hocket_save) budget=budget>hocket_format::hocket_reserve?budget-hocket_format::hocket_reserve:0;
      saved_limit = 0;
+     Pool& pool = live();
+     // Only the active project's values are known; another buffer saves no section.
 diff --git a/sdk/platform/opxy-1.2.1/player_object.cpp.in b/sdk/platform/opxy-1.2.1/player_object.cpp.in
-index d69a3f9..9615c55 100644
+index c71a475f..7f001760 100644
 --- a/sdk/platform/opxy-1.2.1/player_object.cpp.in
 +++ b/sdk/platform/opxy-1.2.1/player_object.cpp.in
-@@ -7,2 +7,7 @@
+@@ -15,6 +15,12 @@
+ // links the player_buttons service, which counts the presses; likewise conditional.
+ #include "player.cpp"
  #include "players.hpp"
 +#ifdef OPXY_HOCKET_PLAYER
 +#include "hocket_probe.hpp"
++#include "player_lifetimes.hpp"
 +#include "hocket_settings.hpp"
 +#include "hocket_pitch_axis.hpp"
 +#endif
  #include "stock.hpp"
-@@ -45,4 +50,29 @@ static u32 routing_mode(void*) { return 0; }
- opxy::u32 sdk_voice_ticks() __asm__("sdk_voice_ticks");
--static hocket::Grid grids[8];
--static void editor_init(u32 track) { grids[track]=hocket::Grid{}; }
+ extern "C" {
+ const opxy::platform::Player* @PREFIX@_player() __asm__("@PREFIX@_player");
+@@ -111,7 +117,7 @@ struct Writing {
+ #else
+ #define OPXY_PLAYER_WRITING(object) (void)0
+ #endif
+-void apply_updates(void* object) {
++static inline void apply_updates(void* object) {
+     const auto controls = OPXY_PLAYER_CONTROLS(object);
+     opxy::player::Update change;
+     for (u32 i = 0; i < 8 && next_update(state(object), controls, change, 0); ++i)
+@@ -131,10 +137,148 @@ static u32 type(void*) { return static_cast<u32>(reinterpret_cast<__UINTPTR_TYPE
+ // only to that machine (Chords uses it for spread). Keep ordinary routing.
+ static u32 routing_mode(void*) { return 0; }
+ #endif
++#ifdef OPXY_HOCKET_PLAYER
++// The SDK voice clock is available even while this player is idle.
++opxy::u32 sdk_voice_ticks() __asm__("sdk_voice_ticks");
 +static hocket_settings::Projects projects;
 +static const void* current_project() {
 +    return reinterpret_cast<const void*>(opxy::platform::word(0x840a0524));
@@ -1359,27 +1386,24 @@ index d69a3f9..9615c55 100644
 +    settings(static_cast<const u32*>(object)[1]).apply(c);
 +    return c;
 +}
++static opxy::platform::PlayerLifetimes instances;
 +static void editor_init(u32 track) {
++    instances.constructed(track);
 +    auto& g=settings(track).grid;
 +    g.page=0; g.editEnabled=false;
 +    if (g.capture.armed()) ++g.capture.session;
 +}
- static bool spray_controls(u32 track) {
-@@ -51,17 +81,45 @@ static bool spray_controls(u32 track) {
- }
--static bool editor_click(u32 track,u32 k) {
--    hocket::Grid& g=grids[track];
--    if (!g.page && k==2 && spray_controls(track)) {
--        g.tail=(g.tail+1)%hocket::spray_choices;
--        return true;
++static bool spray_controls(u32 track) {
++    void* object=opxy::platform::player_object(track,@PREFIX@_player_vtable);
++    return object && hocket::playhead(opxy::platform::player_controls(object))==hocket::Playhead::spray;
++}
 +static void mark_edit(const hocket_settings::Track& track,const opxy::u8* before) {
 +    opxy::u8 after[hocket_settings::width];
 +    track.encode(after);
 +    for (u32 i=0;i<sizeof after;++i) if (before[i]!=after[i]) {
 +        opxy::platform::stock<void()>(0x8d585ee8)();
 +        return;
-     }
--    return g.click(k);
++    }
 +}
 +static bool editor_click(u32 track,u32 k) {
 +    auto& setup=settings(track);
@@ -1395,12 +1419,8 @@ index d69a3f9..9615c55 100644
 +    if (slot==2) return hocket::turn_timing<hocket::rateChoices>(word,detents);
 +    if (slot==3) return hocket::turn_timing<hocket::gateChoices>(word,detents);
 +    return opxy::platform::player_enum_turn(word,choices,detents);
- }
- static bool editor_turn(u32 track,u32 k,opxy::i32 delta,bool shift) {
--    hocket::Grid& g=grids[track];
--    if (!g.page && !shift && k==1 && spray_controls(track)) {
--        g.turn_transpose(delta);
--        return true;
++}
++static bool editor_turn(u32 track,u32 k,opxy::i32 delta,bool shift) {
 +    auto& setup=settings(track);
 +    auto& g=setup.grid;
 +    if (!g.page && !shift && k!=1) return false;
@@ -1416,51 +1436,296 @@ index d69a3f9..9615c55 100644
 +        case hocket::Playhead::arp: g.turn_setting(g.swing,delta,hocket::swingMax,-hocket::swingMax); break;
 +        case hocket::Playhead::spray: g.turn_setting(g.nudge,delta,hocket::nudgeMax); break;
 +        }
-     }
--    return g.turn(k,delta,shift);
++    }
 +    else g.turn(k,delta,shift);
 +    mark_edit(setup,before);
 +    return true;
- }
-@@ -71,2 +129,4 @@ static void maintain_clock(void* object) {
- }
++}
++static void maintain_clock(void* object) {
++    const State& s=state(object);
++    opxy::platform::player_clock_pending(object,s.eventCount || s.leaseCount);
++}
 +// A new player object may reuse a track while older synth voices still release.
 +static u32 phraseSequences[8];
- struct HandoffPort {
-@@ -75,3 +135,3 @@ struct HandoffPort {
-     u32 track() const { return static_cast<const u32*>(object)[1]; }
--    opxy::player::Controls controls() const { return opxy::platform::player_controls(object); }
++struct HandoffPort {
++    void* object;
++    // Track index is the same stock field read by player_controls().
++    u32 track() const { return static_cast<const u32*>(object)[1]; }
 +    opxy::player::Controls controls() const { return authored_controls(object); }
-     HandoffPort at(u32 dest) const {
-@@ -81,5 +141,9 @@ struct HandoffPort {
-     u32 time_stamp() const { return sdk_voice_ticks(); }
--    hocket::Grid& grid() const { return grids[track()]; }
++    HandoffPort at(u32 dest) const {
++        return {dest==track() ? object : opxy::platform::player_object(dest,@PREFIX@_player_vtable)};
++    }
++    bool valid() const { return object!=nullptr; }
++    u32 time_stamp() const { return sdk_voice_ticks(); }
 +    hocket::Grid& grid() const { return settings(track()).grid; }
-     State& memory() const { return state(object); }
--    void on(u32 pitch, opxy::u8 velocity) {
++    State& memory() const { return state(object); }
 +    u32& sequence() const { return phraseSequences[track()]; }
 +    void release_spray(u32 dest,u32 owner,u32 fade,u32 start) {
 +        sdk_hprobe_release(track(),dest,owner,fade,start);
 +    }
 +    void on(u32 pitch, opxy::u8 velocity, u32 source, u32 owner,u32 fade,u32 start) {
-         opxy::player::Plan plan;
-@@ -88,2 +152,3 @@ struct HandoffPort {
-         opxy::platform::play_plan(object, pitch, plan);
++        opxy::player::Plan plan;
++        plan.count = 1;
++        plan.tones[0] = {static_cast<opxy::u8>(pitch), velocity, 0};
++        opxy::platform::play_plan(object, pitch, plan);
 +        if (owner) sdk_hprobe_stamp(object,track(),pitch,source,owner,fade,start);
-     }
-@@ -154,3 +219,7 @@ static void step_player(void* object) {
++    }
++    void off(u32 pitch) {
++        opxy::platform::stock<void(void*, u32)>(opxy::platform::kMaestroRelease)(object, pitch);
++        maintain_clock(object);
++    }
++};
++
++// All changes to notes happen on the sequencer. Factory/editor initialization
++// only publishes a counter. A transition is rare; ordinary calls check the
++// eight stock slots without walking any event, voice or lease tables.
++static void sync_instances(u32 retiring = 0) {
++    HandoffPort ports[8];
++    const u32 changed = retiring | instances.changes([&](u32 track) {
++        ports[track].object = opxy::platform::player_object(track, @PREFIX@_player_vtable);
++        return ports[track].valid();
++    });
++    if (changed) @NAMESPACE@::retire_routes(ports, changed);
++}
++#endif
+ // +0x14: note-on (object, note, 0, flag, velocity) from the sequencer, live
+ // or played back. Returning 1 takes the note; 0 lets the instrument play it.
+ static u32 press(void* object, u32 note, u32, u32, u32 velocity) {
+     OPXY_PLAYER_WRITING(object);
++#ifdef OPXY_HOCKET_PLAYER
++    if (note > 127 || !velocity || velocity > 127) {
++        state(object).probe = note > 127 ? @NAMESPACE@::Probe::noPitch : @NAMESPACE@::Probe::noVelocity;
++        return 0;
++    }
++    HandoffPort port = {object};
++    if (port.track()>=8) return 0;
++    sync_instances();
++    @NAMESPACE@::press_key(state(object), port, note, velocity);
++    maintain_clock(object);
++#else
+     opxy::player::Plan plan;
+ #if OPXY_PLAYER_LIFECYCLE
+     opxy::platform::player_life(object)->quiet = 0;
+@@ -150,17 +294,32 @@ static u32 press(void* object, u32 note, u32, u32, u32 velocity) {
  #endif
+     opxy::platform::play_plan(object, note, plan);
+     apply_updates(object);
++#endif
+     return 1;
+ }
+ // +0x18: note-off (object, note). Stock Maestro releases the chord whose root it is.
+ static void release(void* object, u32 note) {
+     OPXY_PLAYER_WRITING(object);
++#ifdef OPXY_HOCKET_PLAYER
++    HandoffPort port={object};
++    sync_instances();
++    @NAMESPACE@::release_key(state(object),port,note);
++    maintain_clock(object);
++#else
+     if (!@NAMESPACE@::release(state(object), note))
+         opxy::platform::stock<void(void*, u32)>(opxy::platform::kMaestroRelease)(object, note);
+     apply_updates(object);
++#endif
+ }
+ static void reset_player(void* object) {
+     OPXY_PLAYER_WRITING(object);
++#ifdef OPXY_HOCKET_PLAYER
++    HandoffPort port={object};
++    sync_instances();
++    @NAMESPACE@::expire(state(object),port,true);
++    if (port.track() < 8) sync_instances(1u << port.track());
++    opxy::platform::player_clock_pending(object,false);
++#endif
+     opxy::platform::stock<void(void*)>(opxy::platform::kMaestroReset)(object);
+     clear_state(state(object), 0);
+ #if OPXY_PLAYER_LIFECYCLE
+@@ -171,6 +330,13 @@ static void reset_player(void* object) {
+ }
+ static void all_off(void* object) {
+     OPXY_PLAYER_WRITING(object);
++#ifdef OPXY_HOCKET_PLAYER
++    HandoffPort port={object};
++    sync_instances();
++    @NAMESPACE@::expire(state(object),port,true);
++    if (port.track() < 8) sync_instances(1u << port.track());
++    opxy::platform::player_clock_pending(object,false);
++#endif
+     opxy::platform::stock<void(void*)>(opxy::platform::kMaestroAllOff)(object);
+ #if OPXY_PLAYER_LIFECYCLE
+     // Stock all-notes-off silences the track but keeps the chord records; State
+@@ -235,8 +401,34 @@ static void step_player(void* object) {
+ #if OPXY_PLAYER_TIMED_STEP
+     if (!opxy::platform::player_life(object)->quiet) timed_step(state(object), 0);
+ #endif
++#ifdef OPXY_HOCKET_PLAYER
++    HandoffPort port = {object};
++    const State& active = state(object);
++    if (active.sounding || active.eventCount || active.leaseCount || active.wakeSources) sync_instances();
++    @NAMESPACE@::tick(state(object), port);
++#else
+     apply_updates(object);
++#endif
 +#ifdef OPXY_HOCKET_PLAYER
 +    sdk_hprobe_step(object);
 +#else
      opxy::platform::stock<void(void*)>(opxy::platform::kMaestroStep)(object);
 +#endif
- #ifdef OPXY_HOCKET_PLAYER
++#ifdef OPXY_HOCKET_PLAYER
++    // Stock has now consumed tones and compacted empty records.
++    maintain_clock(object);
++    using @NAMESPACE@::Probe;
++    State& s=state(object);
++    if ((s.probe==Probe::waiting || s.probe==Probe::stepped) && s.probeSteps<3) {
++        ++s.probeSteps;
++        // Stock marks a consumed tone with a negative delay. This records
++        // what its scheduler actually consumed, independent of the screen rate.
++        opxy::player::Display observed={};
++        opxy::platform::player_output(object,observed);
++        const u32 pitch=s.probePitch;
++        s.probe=(observed.played[pitch/32] & (1u<<(pitch%32))) ? Probe::consumed : Probe::stepped;
++    }
++#endif
+ }
+ // Stock Maestro's method table with type, mode, note-on and note-off replaced.
+ const void* const @PREFIX@_player_vtable[16] = {
+diff --git a/sdk/platform/opxy-1.2.1/player_page.cpp.in b/sdk/platform/opxy-1.2.1/player_page.cpp.in
+index 7bda0acd..a5d4fd07 100644
+--- a/sdk/platform/opxy-1.2.1/player_page.cpp.in
++++ b/sdk/platform/opxy-1.2.1/player_page.cpp.in
+@@ -5,6 +5,9 @@
+ #include "registration.hpp"
+ #include "screen_player.hpp"
+ namespace {
++#ifdef OPXY_HOCKET_PLAYER
++#include "hocket_renderer.hpp"
++#else
+ struct Page {
+     static const bool paged = @PAGED@;
+     static const char* const ids[@ID_COUNT@];
+@@ -22,6 +25,7 @@ const char* const Page::ids[@ID_COUNT@] = {
+ };
+ const char* const Page::titles[8] = {@TITLES@};
+ typedef opxy::screen::PlayerPage<Page> Renderer;
++#endif
+ }
+ OPXY_SCREEN(Renderer, "@PREFIX@", "@NAME@.svg", @PAGE_LIMIT@, sizeof(Renderer::Object))
+ namespace {
+@@ -33,5 +37,14 @@ const opxy::platform::Screen page_screen = {
+ }
+ // GUI startup: construct the page in its slot; once it is in place the
+ // compositor may paint it for the Maestro page.
+-int @PREFIX@_screen_register() { return opxy::platform::register_player_page(&page_record, &page_screen); }
++int @PREFIX@_screen_register() {
++    const int placed=opxy::platform::register_player_page(&page_record,&page_screen);
++#ifdef OPXY_HOCKET_PLAYER
++    if (placed==1) {
++        static opxy::platform::PlayerEditor editor={@PREFIX@_player_vtable,nullptr,editor_init,editor_click,editor_turn};
++        opxy::platform::register_player_editor(&editor);
++    }
++#endif
++    return placed;
++}
+ int @PREFIX@_screen_ready() { return sdk_screen_ready(&page_record, &page_screen); }
+diff --git a/sdk/platform/opxy-1.2.1/player_plans.hpp b/sdk/platform/opxy-1.2.1/player_plans.hpp
+index a2b1b709..fbf99c48 100644
+--- a/sdk/platform/opxy-1.2.1/player_plans.hpp
++++ b/sdk/platform/opxy-1.2.1/player_plans.hpp
+@@ -2,6 +2,19 @@
+ #pragma once
+ #include "player_activity.hpp"
+ namespace opxy { namespace platform {
++// The stock scheduler compacts empty chord records. A clocked player may
++// republish one empty record after compaction while it has scheduled work.
++// Zero tones produce no MIDI, voice, or release, and player_store can reuse
++// slot zero immediately. Never replace or evict a sounding or queued chord.
++inline void player_clock_record(PlayerChord* records, volatile u32& held, bool pending) {
++    if (pending && held==0) {
++        records[0].count=0;
++        records[0].root=0;
++        held=1;
++    } else if (!pending && held==1 && !records[0].count) {
++        held=0;
++    }
++}
+ inline bool valid_player_plan(const player::Plan& plan) {
+     if (plan.count > player::max_tones) return false;
+     for (u32 i = 0; i < plan.count; ++i)
 diff --git a/sdk/platform/opxy-1.2.1/players.cpp b/sdk/platform/opxy-1.2.1/players.cpp
-index a5eb1bf..4296c6d 100644
+index 90eb1dbc..41668771 100644
 --- a/sdk/platform/opxy-1.2.1/players.cpp
 +++ b/sdk/platform/opxy-1.2.1/players.cpp
-@@ -296,4 +296,5 @@ u32 sdk_player_turn(u32 index, const opxy::i32* event) {
+@@ -83,6 +83,13 @@ namespace {
+ // The first parameter each track's page shows, 0 or 4. A player starts on its
+ // first page whenever it is built.
+ u8 rows[kTracks];
++PlayerEditor* editors;
++
++const PlayerEditor* editor_for(const Player* p) {
++    for (PlayerEditor* e=editors;e;e=e->next)
++        if (e->vtable==p->vtable) return e;
++    return nullptr;
++}
+ 
+ // The selected track's player when a press switches its page: a paged player
+ // whose own page is in place. Stock places a page at GUI startup when its slot
+@@ -115,6 +122,8 @@ void count_click(u32 encoder) {
+     const u32 now = gui_frames;
+     if (static_cast<opxy::i32>(now - settle_until[track]) < 0) return;
+     if (void* object = player_object(track, p->vtable)) {
++        if (const PlayerEditor* e=editor_for(p))
++            if (e->click(track,encoder)) return;
+         volatile PlayerInput* input = player_input(object);
+         input->clicks[encoder] = static_cast<opxy::u8>(input->clicks[encoder] + 1);
+     }
+@@ -144,6 +153,11 @@ bool equal(const StockString* string, const char* name) {
+ }
+ 
+ volatile u32 player_page_selected;
++void register_player_editor(PlayerEditor* editor) {
++    for (PlayerEditor* e=editors;e;e=e->next) if (e==editor) return;
++    editor->next=editors;
++    editors=editor;
++}
+ 
+ void* player_state(void* object) { return bytes(object) + kStateOffset; }
+ volatile PlayerInput* player_input(void* object) {
+@@ -192,6 +206,10 @@ opxy::player::Controls player_controls(void* object) {
+ void player_base_controls(void* object, void* into) {
+     *static_cast<opxy::player::Controls*>(into) = player_controls(object);
+ }
++void player_clock_pending(void* object,bool pending) {
++    volatile u32& held=*reinterpret_cast<volatile u32*>(bytes(object)+kHeld);
++    player_clock_record(reinterpret_cast<ChordRecord*>(bytes(object)+kRecords),held,pending);
++}
+ 
+ void play_plan(void* object, u32 root, const Plan& plan) {
+     volatile u32& held = *reinterpret_cast<volatile u32*>(bytes(object) + kHeld);
+@@ -234,7 +252,10 @@ void* sdk_player_build(u32 track, u32 type, u32 flag) {
+         }
+         for (u32 i = 0; i < 4; ++i) input->clicks[i] = input->shift_presses[i] = 0;
+         *static_cast<const void* const**>(object) = p->vtable;
+-        if (track < kTracks) rows[track] = 0;
++        if (track < kTracks) {
++            rows[track] = 0;
++            if (const PlayerEditor* e=editor_for(p)) e->init(track);
++        }
+     }
+     return object;
+ }
+@@ -271,6 +292,10 @@ u32 sdk_player_turn(u32 index, const opxy::i32* event) {
+     const Player* p = player_owned(stock<u32()>(kSelectedType)());
+     if (!p) return 0;
+     const u32 track = selected_track();
++    if (const PlayerEditor* e=editor_for(p)) {
++        if (track<kTracks && player_page_selected==kMaestroPage && player_object(track,p->vtable) &&
++            e->turn(track,index&3,event[1],shift_held())) return 1;
++    }
+     const u32 row = paged(track) ? player_row(track) : 0;
+     // The shift row first: an absent main slot does not block Shift on its encoder.
+     if (p->shift && track < kTracks && shift_held()) {
+@@ -294,8 +319,9 @@ u32 sdk_player_turn(u32 index, const opxy::i32* event) {
+         stock<void(u32, u32, const opxy::i32*)>(0x8d586538)(track, slot, event);
+     } else if (event[1]) {
          const opxy::i32 value = stock<const opxy::i32*(u32)>(kParameters)(track)[slot];
 -        stock<void(u32, u32, opxy::i32)>(0x8d586474)(track, slot,
 -            player_enum_turn(value, choices, event[1]));
@@ -1468,19 +1733,50 @@ index a5eb1bf..4296c6d 100644
 +                                           player_enum_turn(value,choices,event[1]);
 +        stock<void(u32, u32, opxy::i32)>(0x8d586474)(track,slot,next);
      }
+     return 1;
+ }
 diff --git a/sdk/platform/opxy-1.2.1/players.hpp b/sdk/platform/opxy-1.2.1/players.hpp
-index 5661ce0..81042a7 100644
+index 5a8fbbf6..7461a489 100644
 --- a/sdk/platform/opxy-1.2.1/players.hpp
 +++ b/sdk/platform/opxy-1.2.1/players.hpp
-@@ -42,2 +42,3 @@ struct Player {
+@@ -31,6 +31,14 @@ struct PlayerSaved {
+ };
+ // A linked player. In a browser kit an unselected player's lookup resolves to
+ // a function returning null.
++struct PlayerEditor {
++    const void* const* vtable;
++    PlayerEditor* next;
++    void (*init)(u32 track);
++    bool (*click)(u32 track,u32 encoder);
++    bool (*turn)(u32 track,u32 encoder,i32 detents,bool shift);
++};
++void register_player_editor(PlayerEditor* editor);
+ struct Player {
+     const char* type_id;     // absolute symbol: the player's stock type, supplied at link time
+     const char* name;
+@@ -43,6 +51,7 @@ struct Player {
+     u8 shift_buttons;        // SDK 1.39: bit b, button b (opxy::player::minus_button..) it takes with Shift
      const PlayerShift* shift;  // its shift row, or null
+     const PlayerSaved* saved;  // SDK 1.41: its project state's calls, or null
 +    i32 (*enum_turn)(u32 slot,i32 word,u32 choices,i32 detents);
      u32 type() const { return static_cast<u32>(reinterpret_cast<__UINTPTR_TYPE__>(type_id)); }
+ };
+ struct Record;
+@@ -107,6 +116,7 @@ static inline opxy::player::Controls controls_with_presses(void* object) {
+     return controls;
+ }
+ #endif
++void player_clock_pending(void* object,bool pending);
+ // Appends one chord record that stock plays from the next step and releases
+ // with the key `root`; drops the plan when the object already holds eight.
+ void play_plan(void* object, u32 root, const opxy::player::Plan& plan);
 diff --git a/sdk/platform/opxy-1.2.1/project_companion.cpp b/sdk/platform/opxy-1.2.1/project_companion.cpp
-index c61a0cc..d9b0d0b 100644
+index 334e7f2e..4b51f5e2 100644
 --- a/sdk/platform/opxy-1.2.1/project_companion.cpp
 +++ b/sdk/platform/opxy-1.2.1/project_companion.cpp
-@@ -55,2 +55,10 @@ namespace {
+@@ -68,6 +68,14 @@ u32 sdk_companion_reserved;
+ 
+ namespace {
  typedef void File;
 +// Hocket's optional native unit owns the live player settings.
 +extern "C" {
@@ -1491,7 +1787,11 @@ index c61a0cc..d9b0d0b 100644
 +#include "hocket_project_format.hpp"
 +using namespace hocket_format;
  // newlib, as stock's project reader and writer call it (8d590d7c, 8d590e28, 8d591304, 8d590da2).
-@@ -156,2 +164,15 @@ private:
+ File* file_open(const char* path, const char* mode) {
+     return stock<File*(const char*, const char*)>(0x8fed0348)(path, mode);
+@@ -169,6 +177,19 @@ private:
+     u32 length_ = 0;
+ };
  
 +void write_hocket(Writer& w,const opxy::u8* data) {
 +    w.put("    \"open-xy.hocket\": {\"version\":3,\"data\":\"");
@@ -1507,19 +1807,42 @@ index c61a0cc..d9b0d0b 100644
 +}
 +
  // What the companion's sections besides open-xy.control and open-xy.locks may take: its
-@@ -165,3 +186,3 @@ u32 locks_budget() {
+ // envelope, open-xy.master-filter and each machine open-xy.machines lists.
+ u32 locks_budget() {
+@@ -180,17 +201,19 @@ u32 locks_budget() {
+     return rest < kLimit ? kLimit - rest : 0;
+ }
  
 -void write_companion(void* project, u32 bytes, u32 crc) {
 +void write_companion(void* project, u32 bytes, u32 crc, const opxy::u8* hocket) {
      File* file = file_open(companion, "wb");
-@@ -179,4 +200,6 @@ void write_companion(void* project, u32 bytes, u32 crc) {
+     if (!file) return;
+     // open-xy.players at the most it may take (its players' state at full size), then
+     // open-xy.locks, after its garbage collection, in the room left: their sizes first,
+     // then the sections in order, open-xy.control leaving room for both.
+-    const u32 players = sdk_project_players_size(), budget = locks_budget();
++    const u32 players = sdk_project_players_size(), available = locks_budget();
++    const u32 reserve = hocket ? hocket_reserve : 0;
++    const u32 budget = available > reserve ? available - reserve : 0;
+     const u32 locks = sdk_project_locks_size(project, budget > players ? budget - players : 0);
+     // Then the tracks' kept copies of other players (open-xy.players kept), in what is left.
+     const u32 kept = budget > players + locks ? sdk_project_players_room(budget - players - locks) : 0;
+-    sdk_companion_reserved = locks + players + kept;
++    sdk_companion_reserved = reserve + locks + players + kept;
+     Writer w(file);
+     w.put("{\n  \"format\": \"open-xy-project\",\n  \"project\": {\n    \"bytes\": ");
+     w.number(bytes);
+@@ -200,6 +223,7 @@ void write_companion(void* project, u32 bytes, u32 crc) {
      // Track control's section goes here, before open-xy.machines, written to the file directly.
-+    sdk_companion_reserved+=hocket?hocket_reserve:0;
      w.flush();
      sdk_project_kept(file);
 +    if (hocket) { write_hocket(w,hocket); w.flush(); }
      if (locks) sdk_project_locks_write(file);
-@@ -737,2 +760,47 @@ bool binding_member(Parser& p, u32& bytes, u32& crc, bool& valid) {
+     sdk_companion_reserved = 0;
+     w.put("    \"open-xy.machines\": {\n      \"machines\": {");
+@@ -762,6 +786,51 @@ bool binding_member(Parser& p, u32& bytes, u32& crc, bool& valid) {
+     return read;
+ }
  
 +opxy::u8 hocket_data[hocket_bytes];
 +bool hocket_present, hocket_bound;
@@ -1567,39 +1890,64 @@ index c61a0cc..d9b0d0b 100644
 +}
 +
  // Any other owner's section: false only for malformed JSON; `ok` says it is an object
-@@ -874,2 +942,3 @@ bool read_document(File* file, u32& bytes, u32& crc, bool& applies) {
+ // with a positive integer version.
+ bool other_section(Parser& p, bool& ok) {
+@@ -980,6 +1049,7 @@ bool read_document(File* file, u32& bytes, u32& crc, bool& applies) {
+         if (key.is("project")) return binding_member(p, bytes, crc, binding);
+         if (!key.is("sections")) return p.skip();
          // Only the last sections object counts.
 +        hocket_present=false;
          applies = false;
-@@ -884,2 +953,3 @@ bool read_document(File* file, u32& bytes, u32& crc, bool& applies) {
+         master_applies=false;master_defaults();
+         locks_ok = false;
+@@ -992,6 +1062,7 @@ bool read_document(File* file, u32& bytes, u32& crc, bool& applies) {
+         if (!sections) return p.skip();
+         bool machines_ok = true;
          const bool members = p.object([&](const Text& name) {
 +            if (sdk_hocket_load && name.is("open-xy.hocket")) return read_hocket(p);
              if (!section_name(name)) {
-@@ -913,2 +983,3 @@ bool read_document(File* file, u32& bytes, u32& crc, bool& applies) {
+                 valid = false;
+                 return p.skip();
+@@ -1026,6 +1097,7 @@ bool read_document(File* file, u32& bytes, u32& crc, bool& applies) {
+ // Rewrites every pattern's machine number on the instrument, CV and send tracks
+ // (docs/abi-1.2.1.md, project companions).
  void remap(unsigned char* project) {
 +    hocket_bound=hocket_present;
      for (u32 track = 0; track < 16; ++track) {
-@@ -929,2 +1000,3 @@ void remap(unsigned char* project) {
+         if (track >= 8 && track < 14 && track != 11) continue;  // the other aux tracks hold no machine number
+         const u32* map = track < 14 ? engine_map : effect_map;
+@@ -1042,6 +1114,7 @@ void remap(unsigned char* project) {
+ 
+ // Applies the companion; true when its open-xy.locks section is valid and it matches.
  bool apply_companion(void* project, const char* path) {
 +    hocket_bound=hocket_present=false;
      if (!companion_path(path, read_companion_path)) return false;
-@@ -947,2 +1019,6 @@ bool apply_companion(void* project, const char* path) {
+     File* file = file_open(read_companion_path, "rb");
+     if (!file) return false;  // no companion: the numbers are read as saved
+@@ -1061,10 +1134,14 @@ bool apply_companion(void* project, const char* path) {
+ }
+ 
  u32 sdk_project_save(void* project, const char* path) {
 +    // Capture the matching Hocket settings while entering stock serialization.
 +    // Later edits and project changes during file I/O belong to the next save.
 +    opxy::u8 hocket[hocket_bytes];
 +    const bool captured=path && sdk_hocket_save && sdk_hocket_save(project,hocket);
      const u32 saved = save(project, path);
-@@ -950,3 +1026,3 @@ u32 sdk_project_save(void* project, const char* path) {
+     u32 bytes, crc;
      if (saved && path && companion_path(path, companion) && measure(path, chunk, bytes, crc))
 -        write_companion(project, bytes, crc);
 +        write_companion(project, bytes, crc, captured?hocket:nullptr);
      return saved;
-@@ -962,2 +1038,3 @@ u32 sdk_project_load(void* project, const char* path) {
+ }
+ 
+@@ -1080,7 +1157,33 @@ u32 sdk_project_load(void* project, const char* path) {
+     const u32 loaded = deserialize(project, path);
+     if (loaded && project && path) {
          sdk_project_locks_loaded(project, apply_companion(project, path));
 +        if (sdk_hocket_load) sdk_hocket_load(project,hocket_bound?hocket_data:nullptr);
          sdk_project_loaded(path);
-@@ -966 +1043,26 @@ u32 sdk_project_load(void* project, const char* path) {
+     }
+     return loaded;
  }
 +
 +
@@ -1627,10 +1975,12 @@ index c61a0cc..d9b0d0b 100644
 +    return clear_hocket(sdk_project_clear_random?sdk_project_clear_random:stock<u32(u32,u32,u32)>(0x8d588988),a,b,c);
 +}
 diff --git a/sdk/platform/opxy-1.2.1/screen.hpp b/sdk/platform/opxy-1.2.1/screen.hpp
-index 11ffecb..73b8c86 100644
+index 12d5426a..f98cc71d 100644
 --- a/sdk/platform/opxy-1.2.1/screen.hpp
 +++ b/sdk/platform/opxy-1.2.1/screen.hpp
-@@ -86,7 +86,8 @@ inline void set_text(Leaf* node, const char* text) { platform::set_text(node, te
+@@ -84,11 +84,12 @@ inline void set_text(Leaf* node, const char* text) { platform::set_text(node, te
+ // Anchors a text leaf at the middle of its x, as text-anchor="middle". Stock keeps the anchor at
+ // +96 (0 start, 1 middle, 2 end) and measures the shown text when it draws. The low half of +88 is
  // the x adjustment of an earlier anchor, cleared as the drum page does.
 -inline void anchor_middle(Leaf* node) {
 +inline void set_text_anchor(Leaf* node, u32 anchor) {
@@ -1641,21 +1991,29 @@ index 11ffecb..73b8c86 100644
  }
 +inline void anchor_middle(Leaf* node) { set_text_anchor(node,1); }
  inline void set_fill(PathNode* node, u32 id) { stock<void(PathNode*, u32)>(0x8d5fa986)(node, id); }
+ inline void set_stroke(PathNode* node, u32 id) { stock<void(PathNode*, u32)>(0x8d5fa966)(node, id); }
+ inline void invalidate(PathNode* node) { stock<void(PathNode*)>(0x8d5fa9c4)(node); }
 diff --git a/tooling/adapters.py b/tooling/adapters.py
-index 2fcc449..0f67eb8 100644
+index efd656e7..23699bac 100644
 --- a/tooling/adapters.py
 +++ b/tooling/adapters.py
-@@ -874,2 +874,4 @@ def generate_player_object(directory, m):
-     values.update(player_shift_values(m))
+@@ -1674,6 +1674,10 @@ def generate_player_object(directory, m):
+     if buttons and not values['SHIFT']:
+         values['SHIFT'] = ', nullptr'
+     values.update(player_saved_values(m, values))
 +    if m.id == 'hocket':
-+        values['SHIFT'] = (values['SHIFT'] or ', nullptr') + ', editor_enum_turn'
-     if m.display == 'player':
++        values['BUTTONS'] = values['BUTTONS'] or ', 0'
++        values['SHIFT'] = values['SHIFT'] or ', nullptr'
++        values['SAVED'] = (values['SAVED'] or ', nullptr') + ', editor_enum_turn'
+     if m.display in ('player', 'drawing'):
+         p = m.prefix
+         titles = [json.dumps(parameter['label'].lower()) for parameter in m.definition['parameters']]
 diff --git a/tooling/hocket_probe.py b/tooling/hocket_probe.py
 new file mode 100644
-index 0000000..3ea64c9
+index 00000000..4e3c3c1d
 --- /dev/null
 +++ b/tooling/hocket_probe.py
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,62 @@
 +"""Native Hocket voice-probe hooks for a selected Hocket player on stock OS 1.2.1."""
 +from functools import wraps
 +from .formats import require
@@ -1679,13 +2037,26 @@ index 0000000..3ea64c9
 +            'Hocket voice probe requires stock 1.2.1')
 +    patches = [dict(kind='hook', address=hex(site), file_offset=hex(offset), length=len(before)//2,
 +                    before=before, symbol=symbol, call=True, service='hocket_probe')
-+               for site, offset, before, symbol in SITES]
++               for site, offset, before, symbol in SITES if symbol != 'sdk_hprobe_render']
 +    # Reuse the SDK's two project-clear sites whether control, Hocket or both are selected.
 +    clears = {'sdk_project_clear': 'sdk_hocket_new', 'sdk_project_clear_random': 'sdk_hocket_random'}
 +    existing = [dict(item, service='hocket_project_clear', symbol=clears[item['symbol']])
 +                if item.get('symbol') in clears else item for item in profile['patches']]
 +    services = dict(profile['services'], hocket_probe=['hocket_probe'],
 +                    hocket_project_clear=[*profile['services']['control'], 'hocket_probe'])
++    # Staging's optional idle cut also wraps the stock voice renderer. Keep one
++    # instruction edit. Hocket calls the idle renderer when its unit is linked.
++    site, offset, before, symbol = next(row for row in SITES if row[3] == 'sdk_hprobe_render')
++    matches = [i for i, patch in enumerate(existing) if patch.get('address') == hex(site)]
++    require(len(matches) == 1, 'Expected one SDK voice renderer hook')
++    i = matches[0]
++    idle = existing[i]
++    require(idle.get('service') == 'idle' and idle.get('symbol') == 'sdk_idle_render' and
++            idle.get('before') == before and int(idle['file_offset'], 16) == offset and idle.get('call') is True,
++            'Unrecognized SDK voice renderer hook')
++    services['hocket_voice_render'] = [*services['idle'], 'hocket_probe']
++    existing[i] = dict(idle, service='hocket_voice_render', symbol=symbol,
++                       symbols={'hocket_probe': symbol, 'idle': idle['symbol']})
 +    expanded = dict(profile, services=services, patches=existing + patches)
 +    check_patch_boundaries(expanded, len(expanded['patches']))
 +    return expanded
@@ -1706,25 +2077,41 @@ index 0000000..3ea64c9
 +        return selected
 +    return users
 diff --git a/tooling/native.py b/tooling/native.py
-index 8c98c79..d0db124 100644
+index d5960155..eb8e8ab2 100644
 --- a/tooling/native.py
 +++ b/tooling/native.py
-@@ -37,2 +37,3 @@ from .pipeline import (PROFILE, ROOT, add_overwrite_argument, check_patch_bounda
- from .startup import LOCK_CALLS, generate as generate_startup
+@@ -39,6 +39,7 @@ from .pipeline import (NO_WINDOW, PROFILE, ROOT, add_overwrite_argument, check_p
+                        fresh_output, host_pins, host_platform,
+                        hidden_process, read, require_release_host, resolve_toolchain, save_json, tool_paths)
+ from .startup import LOCK_CALLS, PLAYER_CALLS, generate as generate_startup
 +from . import hocket_probe
  
-@@ -122,2 +123,4 @@ def configuration(entries=None, layout=None):
+ LINKER = 'linker/opxy-1.2.1.ld'
+ TARGET = 'opxy-1.2.1'
+@@ -326,6 +327,8 @@ def configuration(entries=None, layout=None, memory=STANDARD, late=False):
+     for m in machines:
+         if m.kind == 'player':
              definitions[m.prefix + '_player_id'] = m.identity['player']
 +            if m.id == 'hocket':
 +                profile = hocket_probe.extend(profile)
              definitions[m.prefix + '_page_id'] = m.identity['page']
-@@ -222,2 +225,5 @@ def plan(machines, profile=None):
+         elif m.kind == 'effect':
+             definitions[m.prefix + '_fx_id'] = m.identity['effect']
+@@ -698,6 +701,9 @@ def plan(machines, profile=None):
+                      *(('control',) if track_control(m) else ()))
+         elif m.kind == 'player':
              steps = ('player_object',)
 +            if m.id == 'hocket':
 +                units.extend(hocket_probe.units())
 +
          elif m.kind == 'effect':
-@@ -288,2 +294,3 @@ UNIT_SERVICES.update(dict.fromkeys(('master_filter_stock','master_filter_hooks',
+             steps = ('registration', 'fx_object', *(('display', 'screen') if m.display != 'stock' else ()))
+         else:
+@@ -866,6 +872,7 @@ UNIT_SERVICES.update(dict.fromkeys(('device_identity', 'device_identity_hooks'),
+ UNIT_SERVICES[rom_float.UNIT] = rom_float.SERVICE
+ 
  
 +@hocket_probe.with_service
  def service_users(machines):
+     """What a native build's services are chosen by: its machines' kinds, the features
+     they declare ('trackControl', 'auxTrack', 'hidePages', 'padMix', 'synthShift': a synth's
