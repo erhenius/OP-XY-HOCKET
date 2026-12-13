@@ -57,7 +57,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: git -C open-xy apply ../candidate/hocket-sdk-1.43.patch
+      - run: git -C open-xy apply ../candidate/hocket-sdk-1.45.patch
       - run: python open-xy/sdk.py toolchain fetch
       - name: Link the standalone module
         run: python open-xy/sdk.py compile --machine candidate/hocket --memory expanded --out "${{ runner.temp }}/standalone-module"

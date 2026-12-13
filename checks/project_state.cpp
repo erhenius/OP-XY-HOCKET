@@ -42,7 +42,7 @@ void sdk_project_locks_begin() {}
 void sdk_project_locks_byte(u32) {}
 void sdk_project_locks_loaded(void*,u32) {}
 opxy::u32 sdk_project_players_size() { return 0; }
-void sdk_project_players_write(void*) {}
+unsigned sdk_project_players_write(void*) { return 0; }
 void sdk_project_players_begin() {}
 void sdk_project_players_entry(opxy::u32) {}
 void sdk_project_players_id(const char*, opxy::u32) {}
@@ -95,7 +95,7 @@ static void load_project(const char* path,const u8* old,const u8* next) {
 static void read_section(const char* section) {
     FILE* f=std::fopen("legacy-section.json","w+b");
     assert(f); std::fputs(section,f); std::rewind(f);
-    Parser parser(f); assert(read_hocket(parser) && hocket_present);
+    Parser parser(f, kCompanionLimit); assert(read_hocket(parser) && hocket_present);
     std::fclose(f);
 }
 

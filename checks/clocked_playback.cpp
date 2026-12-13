@@ -58,6 +58,7 @@ const void* stock_address(u32 a) {
 }
 extern "C" const char hocket_player_id[]="";
 namespace opxy {namespace platform{
+void player_mute_gate(void* obj) { player_mute_gate_at(obj, [](u32) { return 0u; }); }
 void player_clock_pending(void* obj,bool pending) {
     auto& t=*static_cast<MockTrack*>(obj);
     player_clock_record(t.records,t.held,pending);
