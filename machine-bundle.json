@@ -3,7 +3,7 @@
   "name": "Hocket",
   "id": "hocket",
   "mode": "combined",
-  "sdkCommit": "a87ae1662429d27744a6ec8d82a89a70ff5445ff",
+  "sdkCommit": "2c4c7f426c7e9ca7e0c123f6551c1a3f0d4053ae",
   "machine": "hocket",
   "claims": [
     "hook:0x8d57d6c8",
@@ -17,8 +17,8 @@
   ],
   "patches": [
     {
-      "path": "hocket-sdk-1.45.patch",
-      "sha256": "b243f733fad810b7e833e619907686120c34ccdce9a8617cb3380a6526e4fdd9"
+      "path": "hocket-sdk-1.46.patch",
+      "sha256": "b5d026d9e29bd68fdde8916806f9b06871d85a9c1dc3980520df3815d7cd2cfe"
     }
   ]
 }

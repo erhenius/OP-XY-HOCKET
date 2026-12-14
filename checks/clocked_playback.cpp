@@ -1,4 +1,5 @@
 #include <initializer_list>
+#include <cstddef>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -8,10 +9,16 @@ using namespace opxy;
 static u32 stamp;
 extern "C" u32 sdk_voice_ticks(){return stamp;}
 struct MockTrack {
-    u32 object[2]; hocket::State state; player::Controls controls;
+    u32 object[2];
+    // The SDK mute gate reads the same record positions as the scheduler.
+    unsigned char header[platform::kPlayerRecordsAt-2*sizeof(u32)];
     platform::PlayerChord records[8]; volatile u32 held;
+    hocket::State state; player::Controls controls;
     unsigned attacks, releases, velocities[128], played[128]; bool sounding[128];
 };
+static_assert(offsetof(MockTrack, records)==platform::kPlayerRecordsAt,"record location");
+static_assert(offsetof(MockTrack, held)==platform::kPlayerHeldAt,"chord count location");
+static u32 sceneFlags[3]={};
 static MockTrack tracks[3]={};
 static bool installed[3]={true,true,true};
 static void release_stock(void* obj,u32 note) {
@@ -58,7 +65,7 @@ const void* stock_address(u32 a) {
 }
 extern "C" const char hocket_player_id[]="";
 namespace opxy {namespace platform{
-void player_mute_gate(void* obj) { player_mute_gate_at(obj, [](u32) { return 0u; }); }
+void player_mute_gate(void* obj) { player_mute_gate_at(obj, [](u32 t) { assert(t<3); return sceneFlags[t]; }); }
 void player_clock_pending(void* obj,bool pending) {
     auto& t=*static_cast<MockTrack*>(obj);
     player_clock_record(t.records,t.held,pending);
@@ -262,6 +269,108 @@ static void check_instance_changes() {
     }
     std::puts("PASS: delayed gates across receiver rebuild/reset/all-off, source removal, shared ownership and immediate slot reuse.");
 }
+// Mixer mute belongs to the track sounding the note. A muted player keeps
+// its clock and may still hand notes to another, unmuted instrument.
+static void check_scene_mute() {
+    const auto vt=hocket_player()->vtable;
+    const auto on=reinterpret_cast<u32(*)(void*,u32,u32,u32,u32)>(const_cast<void*>(vt[5]));
+    const auto off=reinterpret_cast<void(*)(void*,u32)>(const_cast<void*>(vt[6]));
+    const auto tick=reinterpret_cast<void(*)(void*)>(const_cast<void*>(vt[13]));
+    auto& a=tracks[0]; auto& b=tracks[1]; auto& c=tracks[2];
+    unsigned time=0;
+    auto route=[](u32 src,u32 dest,u32 delay) {
+        settings(src).routeWords[0]=hocket_settings::Track::centre(0,dest+1);
+        settings(src).routeWords[1]=hocket_settings::Track::centre(1,delay);
+    };
+    auto init=[&](u32 delay) {
+        sdk_hocket_clear();
+        stamp=time=0;
+        for(u32 t=0;t<3;++t) {
+            tracks[t]=MockTrack{};
+            tracks[t].object[1]=t;
+            tracks[t].controls.bpm_x10=1200;
+            installed[t]=true;
+            sceneFlags[t]=0;
+            editor_init(t);
+        }
+        route(0,1,delay);
+    };
+    auto mute=[](unsigned t,bool m){sceneFlags[t]=m?platform::kTrackMuted:0;};
+    for (bool reverse : {false,true}) {
+        auto run=[&](unsigned steps) {
+            for(unsigned s=0;s<steps;++s,++time) {
+                stamp=time*7629u/1200u;
+                for(unsigned n=0;n<3;++n) {
+                    auto& t=tracks[reverse?2-n:n];
+                    if (t.held) tick(&t);
+                }
+            }
+        };
+        auto drained=[&](){
+            for(auto& t:tracks) {
+                assert(t.attacks==t.releases);
+                assert(!t.state.eventCount && !t.state.leaseCount && !t.state.sounding);
+                for(bool sound:t.sounding) assert(!sound);
+            }
+        };
+        for(unsigned bits=0;bits<4;++bits) {
+            init(0);
+            mute(0,bits&1); mute(1,bits&2);
+            on(&a,60,0,0,96); run(3);
+            assert(a.attacks==unsigned(!(bits&1)) && b.attacks==unsigned(!(bits&2)));
+            mute(0,false); mute(1,false); run(6);
+            assert(a.attacks==unsigned(!(bits&1)) && b.attacks==unsigned(!(bits&2)));
+            off(&a,60); run(5); drained();
+            on(&a,60,0,0,96); run(3);
+            assert(a.sounding[60] && b.sounding[60]);
+            off(&a,60); run(5); drained();
+        }
+        // A key already sounding on T2 keeps its normal release. A new
+        // key on T1 may sound locally but must not start a second T2 voice.
+        init(0); on(&a,60,0,0,96); run(3);
+        mute(1,true); on(&a,64,0,0,96); run(3);
+        assert(a.sounding[64] && b.sounding[60] && !b.sounding[64] && b.attacks==1);
+        off(&a,60); off(&a,64); run(5); drained();
+        // Compare opposite transitions between the original press and
+        // the due time of the T2 handoff, one sixteenth later.
+        for (bool mutedAtStart : {false,true}) {
+            init(3); mute(1,mutedAtStart); on(&a,60,0,0,96); run(20);
+            assert(a.attacks==1 && !b.attacks);
+            mute(1,!mutedAtStart); run(50);
+            assert(b.attacks==unsigned(mutedAtStart));
+            mute(1,false); run(20); assert(b.attacks==unsigned(mutedAtStart));
+            off(&a,60); run(100); drained();
+        }
+        // A silent middle track must not silence an unmuted destination.
+        init(0); route(1,2,0); mute(1,true); on(&a,60,0,0,96); run(4);
+        assert(a.attacks==1 && !b.attacks && c.attacks==1);
+        off(&a,60); run(6); drained();
+        // Two owners of one note cannot manufacture a note-off on a
+        // receiver whose attack was dropped.
+        init(0); route(0,2,0); route(1,2,0); mute(2,true);
+        on(&a,60,0,0,96); on(&b,60,0,0,96); run(4);
+        off(&a,60); run(4); mute(2,false); off(&b,60); run(4);
+        assert(!c.attacks && !c.releases); drained();
+        // Steps mode. Verify local and remote silence, continued phrase
+        // time and resumption with the next subdivision, with no catch-up.
+        for (bool spray : {false,true}) for (u32 muted : {0u,1u}) {
+            init(0);
+            a.controls.value[0]=spray?0x40000000:0x60000000;
+            settings(0).flags=5;
+            on(&a,60,0,0,96);run(10);
+            auto& quiet=tracks[muted]; auto& live=tracks[1-muted];
+            assert(quiet.attacks==1 && live.attacks==1);
+            mute(muted,true);run(90);
+            assert(quiet.attacks==1 && live.attacks==4);
+            mute(muted,false); run(10); assert(quiet.attacks==1);
+            run(20);assert(quiet.attacks==2 && live.attacks==5);
+            off(&a,60);run(900);drained();
+        }
+    }
+    std::puts("PASS: Hocket in Note mode, delayed handoffs, note ownership, muted relay, Arp and Spray. Both track orders.");
+}
+
+
 int main(){
     check_timing_encoders();
     check_editor_recall();
@@ -432,5 +541,6 @@ int main(){
     assert(!a.held && a.releases==8);
     check_shared_destination();
     check_instance_changes();
+    check_scene_mute();
     std::puts("PASS: 512 held-key routing cases across Forward and Shuffle and eight-note capacity with a pending silent clock record.");
 }

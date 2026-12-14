@@ -1,6 +1,7 @@
 // The initiating player clocks its own phrase and all of its handoffs.
 // The SDK adapter supplies only same-player destinations and local note output.
 #include "arp_grid.hpp"
+#include "note_routes.hpp"
 #define OPXY_HOCKET_PLAYER 1
 namespace hocket {
 using namespace opxy;
@@ -8,7 +9,6 @@ using player::Controls;
 const char* const rates[] = {"1/32","1/32.","1/16","1/16.","1/8","1/8.","1/4","1/4.","1/2"};
 const u16 rate_steps[] = {30,45,60,90,120,180,240,360,480};
 const char* const delays[] = {"0", "1/64", "1/32", "1/16", "2/16", "3/16", "4/16", "5/16", "6/16", "7/16", "8/16", "9/16", "10/16", "11/16", "12/16", "13/16", "14/16", "15/16", "20ms", "50ms", "100ms", "250ms", "500ms"};
-const u16 delay_values[] = {0,15,30,60,120,180,240,300,360,420,480,540,600,660,720,780,840,900,20,50,100,250,500};
 const char* const tracks[] = {"Off","T1","T2","T3","T4","T5","T6","T7","T8"};
 const char* const gates[] = {"5%","10%","15%","20%","25%","30%","35%","40%","45%","50%","55%","60%","65%","70%","75%","80%","85%","90%","95%","100%"};
 constexpr u32 rateChoices=sizeof(rate_steps)/sizeof(rate_steps[0]);
@@ -36,7 +36,6 @@ template<u32 Count> static inline i32 turn_timing(i32 word,i32 delta) {
     const i32 next=delta>last-now?last:(delta< -now?0:now+delta);
     return timing_word<Count>(static_cast<u32>(next));
 }
-const u32 delayChoices=sizeof(delay_values)/sizeof(delay_values[0]);
 const u32 eventCapacity=64;
 enum class Probe : u8 { idle, clockOnly, noPitch, noVelocity, waiting, stepped, consumed, cleared };
 enum class Route : u8 { off, pending, delivered, missing, received, full };
@@ -45,8 +44,7 @@ static inline Playhead playhead(const Controls& c) {
     return static_cast<Playhead>(player::choice(c.value[0],3));
 }
 // Fork detent 1 splits at 16, then every 8 velocity units up to 120.
-constexpr u8 forkMax=14, swingMax=19, nudgeMax=20;
-static inline u32 fork_threshold(u8 index) { return index ? 8u*(index+1) : 0; }
+constexpr u8 swingMax=19, nudgeMax=20;
 // The seventh detent preserves the old triplet setting (67% of a pair).
 static inline u32 swing_magnitude(i32 detent) {
     const u32 n=detent<0?-detent:detent;
@@ -86,24 +84,28 @@ struct Lease {
     u32 until; // normal deadline on the originating clock
     u8 target, pitch;
     bool held;
+    u8 slot;
+    u32 serial;
 };
 struct Voice {
     u32 ticket, time, sourceTime, checkDue;
     u16 references;
     u8 pitch, origin, senders;
     bool checkRelease;
+    u8 localReferences;
 };
-// One overflow queue per initiating instrument track; the stock player slot keeps the first 32.
-static Event extraEvents[8][eventCapacity-32];
+constexpr u32 inlineEvents = 28;
+// One overflow queue per initiating instrument track; the stock player slot keeps the first inlineEvents entries.
+static Event extraEvents[8][eventCapacity-inlineEvents];
 struct State {
     u32 clock, lastStamp, clockAtStamp;
     u16 tempo;
     bool stampValid, peerClock;
     u8 wakeSources;
     Input keys[8];
-    Event events[32];
+    Event events[inlineEvents];
     u8 track;
-    Event& event(u32 index) { return index<32 ? events[index] : extraEvents[track][index-32]; }
+    Event& event(u32 index) { return index<inlineEvents ? events[index] : extraEvents[track][index-inlineEvents]; }
     Lease leases[32];
     Voice voices[8];
     u8 keyCount, eventCount, leaseCount, sounding, cursor;
@@ -115,9 +117,6 @@ struct State {
 static_assert(sizeof(State)<=player::state_bytes,"track state budget");
 static inline bool ready(u32 now,u32 due) { return static_cast<i32>(now-due)>=0; }
 static inline u32 choice(i32 word,u32 count) { return player::choice(word,count); }
-static inline u32 delay_steps(u32 index,u32 tempo) {
-    return index<18 ? delay_values[index] : (delay_values[index]*(tempo?tempo:1200)+1250)/2500;
-}
 // Stock player callbacks are serialized. The output ticket survives a target
 // being replaced, so a late release can never claim a newer instance's note.
 static u32 generation;
@@ -138,13 +137,34 @@ static bool schedule(State& s,const Event& e) {
     return true;
 }
 
+// SDKs predating shared gates use the machine's existing voice reference count.
+struct DirectGates {
+    template<class Port> bool acquire(Port source,Lease& lease,u32 velocity,bool articulate,
+                                      bool existing,u32 owner,u32 fade,u32 stamp) const {
+        if (articulate) {
+            Port output=source.at(lease.target);
+            if (existing) output.off(lease.pitch);
+            output.on(lease.pitch,velocity,source.track(),owner,fade,stamp);
+        }
+        return true;
+    }
+    template<class Port> void release(Port output,const Lease& lease,Voice& voice,u32 source) const {
+        if (lease.target==source) --voice.localReferences;
+        if (voice.references==1) output.off(voice.pitch);
+    }
+    template<class Port> void retire(Port (&)[8],u32) const {}
+    template<class Port> void orphan(Port output,u32 pitch) const { output.off(pitch); }
+};
+template<class Port> static auto voice_gates(Port& p,int) -> decltype(p.gates()) { return p.gates(); }
+template<class Port> static DirectGates voice_gates(Port&,long) { return {}; }
+
 template<class Port>
-static void stop_voice(State& receiver,const Lease& lease,Port& output) {
+static void stop_voice(State& receiver,const Lease& lease,Port& output,u32 sender) {
     for (u32 i=0;i<receiver.sounding;++i) {
         Voice& v=receiver.voices[i];
         if (v.ticket!=lease.ticket) continue;
+        voice_gates(output,0).release(output,lease,v,sender);
         if (--v.references==0) {
-            output.off(v.pitch);
             receiver.voices[i]=receiver.voices[--receiver.sounding];
             if (!receiver.sounding) receiver.cursor=0;
         }
@@ -178,6 +198,7 @@ static void check_releases(State& receiver,Port& output) {
                 Lease& l=owner.leases[j];
                 if (l.ticket!=v.ticket || l.held) { ++j; continue; }
                 if (ready(receiver.clock,l.receiverDue)) {
+                    voice_gates(output,0).release(output,l,v,k);
                     --v.references;
                     l=owner.leases[--owner.leaseCount];
                     continue;
@@ -189,7 +210,6 @@ static void check_releases(State& receiver,Port& output) {
             }
         }
         if (v.references) { ++i; continue; }
-        output.off(v.pitch);
         v=receiver.voices[--receiver.sounding];
         if (!receiver.sounding) receiver.cursor=0;
     }
@@ -201,7 +221,7 @@ static void expire(State& s,Port& source,bool all=false) {
         const Lease lease=s.leases[i];
         if (!all && (lease.held || !ready(s.clock,lease.until))) { ++i; continue; }
         Port output=source.at(lease.target);
-        if (output.valid()) stop_voice(output.memory(),lease,output);
+        if (output.valid()) stop_voice(output.memory(),lease,output,source.track());
         s.leases[i]=s.leases[--s.leaseCount];
     }
 }
@@ -211,6 +231,7 @@ static void expire(State& s,Port& source,bool all=false) {
 // The ordinary clock path does not rebuild these counts.
 template<class Port>
 static void retire_routes(Port (&ports)[8], u32 changed) {
+    voice_gates(ports[0],0).retire(ports,changed);
     u16 owners[8][8] = {};
     for (u32 sender=0; sender<8; ++sender) {
         if ((changed & (1u<<sender)) || !ports[sender].valid()) continue;
@@ -244,7 +265,7 @@ static void retire_routes(Port (&ports)[8], u32 changed) {
             voice.references=owners[track][i];
             voice.senders &= ~changed;
             if (voice.references) { ++i; continue; }
-            ports[track].off(voice.pitch);
+            voice_gates(ports[track],0).orphan(ports[track],voice.pitch);
             --s.sounding;
             voice=s.voices[s.sounding];
             owners[track][i]=owners[track][s.sounding];
@@ -418,28 +439,33 @@ static void sound(State& s,Port& source,Port& output,const Event& e,u32 pitch,bo
     // running sender must still retrigger there.
     const bool together=existing && v.time==r.clock &&
         (v.origin!=source.track() || v.sourceTime==s.clock);
+    const bool spray=e.kind==Kind::sprayStep;
+    const bool fading=spray && e.fading;
+    Lease lease={};
+    lease.id=e.id; lease.start=s.clock; lease.until=s.clock+gate;
+    lease.target=e.target; lease.pitch=static_cast<u8>(pitch); lease.held=hold;
+    if (!voice_gates(source,0).acquire(source,lease,e.velocity,!together,existing,
+                                   spray ? e.id : 0,fading ? e.tail+1 : 0,fading ? e.fadeStamp : 0)) {
+        s.route=Route::full;
+        return;
+    }
     if (!together) {
-        if (existing) output.off(pitch);
-        else {
+        if (!existing) {
             ++r.sounding;
-            v.checkRelease=false;
-            v.senders=0;
+            v={};
             v.ticket=ticket();
-            v.references=0;
         }
-        const bool spray=e.kind==Kind::sprayStep;
-        const bool fading=spray && e.fading;
-        output.on(pitch,e.velocity,source.track(),spray ? e.id : 0,
-                  fading ? e.tail+1 : 0,fading ? e.fadeStamp : 0);
         v.pitch=static_cast<u8>(pitch);
         v.time=r.clock;
         v.sourceTime=s.clock;
         v.origin=static_cast<u8>(source.track());
     }
     ++v.references;
-    Lease& lease=s.leases[s.leaseCount++];
-    lease={e.id,v.ticket,{s.clock},s.clock+gate,e.target,static_cast<u8>(pitch),hold};
-    if (!hold && e.target!=source.track()) arm_receiver(r,v,lease,gate,source.track());
+    if (e.target==source.track()) ++v.localReferences;
+    lease.ticket=v.ticket;
+    Lease& stored=s.leases[s.leaseCount++];
+    stored=lease;
+    if (!hold && e.target!=source.track()) arm_receiver(r,v,stored,gate,source.track());
     r.cursor=slot+1;
     r.probe=Probe::waiting;
     r.probePitch=pitch;
@@ -464,10 +490,10 @@ static void handoff(State& s,Port& source,const Controls& c,Event next,u32 branc
     next.offset=0;
     next.step=0;
     for (u32 k=0;k<4;k+=2) {
-        const u32 dest=choice(c.shift_value[k],9);
+        const u32 dest=send_destination(c,k/2);
         if (!(branches&(1u<<(k/2))) || !dest || (visited & (1u<<(dest-1)))) continue;
         next.target=dest-1;
-        next.due=s.clock+delay_steps(choice(c.shift_value[k+1],delayChoices),c.bpm_x10);
+        next.due=s.clock+send_delay(c,k/2);
         if (!schedule(s,next)) continue;
         watch_sender(source,next.target);
         if (next.due!=s.clock) { s.route=Route::pending; s.routeTrack=next.target; }
@@ -491,7 +517,7 @@ static void finish_spray(State& s,Port& source,const Event& e) {
     for (u32 i=0;i<s.leaseCount;) {
         const Lease& lease=s.leases[i];
         if (lease.id!=e.sprayOwner) { ++i; continue; }
-        if (output.valid()) stop_voice(output.memory(),lease,output);
+        if (output.valid()) stop_voice(output.memory(),lease,output,source.track());
         s.leases[i]=s.leases[--s.leaseCount];
     }
 }
@@ -568,15 +594,14 @@ static void perform(State& s,Port& source,Event e,u32 stamp) {
             e.gateIndex=timing_index<gateChoices>(c.value[3]);
         }
         if (!e.sendSteps) {
-            const u32 threshold=arp?0:fork_threshold(output.grid().fork);
-            const u32 branches=threshold?(e.velocity>=threshold?1u:2u):3u;
+            const u32 branches=note_branches(arp ? 0 : output.grid().fork, e.velocity);
             handoff(s,source,c,e,branches);
         }
         else if (e.rests && !(e.mask&1)) {
             // A leading rest has no note to dispatch. A running destination
             // can still service the originating phrase during this interval.
             for (u32 k=0;k<4;k+=2) {
-                const u32 dest=choice(c.shift_value[k],9);
+                const u32 dest=send_destination(c,k/2);
                 if (dest && !(e.visited&(1u<<(dest-1)))) watch_sender(source,dest-1);
             }
         }

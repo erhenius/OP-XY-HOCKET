@@ -20,6 +20,27 @@ site = next(p for p in profile['patches'] if p.get('address') == '0x8d51c7a6')
 for active, expected in ((services, 'sdk_hprobe_render'), (services | {'idle'}, 'sdk_hprobe_render'),
                          ({'idle'}, 'sdk_idle_render')):
     assert firmware.hook_symbol(site, active) == expected
+# SDK 1.46 service choices must be exclusive at the one shared note start.
+starts = [p for p in profile['patches'] if p.get('service') == 'hocket_note_start']
+assert len(starts) == 1
+start = starts[0]
+assert 'hocket_note_start' in services and 'tone_pitch' not in services
+assert firmware.hook_symbol(start, services) == 'sdk_hprobe_emit_hook'
+assert not firmware.patch_active(start, firmware.active_services(profile, ['player']))
+assert firmware.hook_symbol(start, firmware.active_services(profile, ['tonePitch'])) == 'sdk_tone_start_hook'
+pitch = {'path': str(sdk / 'tests/fixtures/machines/probetones')}
+hocket = {'path': str(machine)}
+pitch_profile, pitch_machines, _ = native.configuration([pitch])
+pitch_services = native.selected_services(pitch_profile, pitch_machines)
+assert 'tone_pitch' in pitch_services and 'hocket_probe' not in pitch_services
+for entries in ([hocket, pitch], [pitch, hocket]):
+    try:
+        native.configuration(entries)
+    except ValueError as exc:
+        assert 'Hocket and a player requiring tonePitch' in str(exc), exc
+    else:
+        raise AssertionError('The configuration silently accepted two conflicting pitch services')
+print('PASS: Hocket only, tonePitch only and both mixed collection orders.')
 subprocess.run([sys.executable, sdk / 'sdk.py', 'test', '--machine', machine, '--no-cpu'], check=True)
 for name in ('clocked_playback', 'project_state'):
     subprocess.run([sys.executable, checks / (name + '.py'), '--sdk', sdk], check=True)
