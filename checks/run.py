@@ -48,7 +48,7 @@ for name in ('clocked_playback', 'project_state'):
 with tempfile.TemporaryDirectory() as folder:
     binary = Path(folder) / 'check'
     for name, flags in (('pitch_axis', []), ('voice_probe', []), ('voice_probe', ['-DHOCKET_TEST_IDLE'])):
-        subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++11', '-O2', '-Wall', '-Werror',
+        subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++17', '-O2', '-Wall', '-Werror',
                         '-I' + str(sdk / 'sdk/include'), '-I' + str(sdk / 'sdk/platform/opxy-1.2.1'),
                         *flags, checks / (name + '.cpp'), '-o', binary], check=True)
         subprocess.run([binary], check=True)

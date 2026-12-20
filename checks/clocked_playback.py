@@ -28,7 +28,7 @@ template<class F> F* stock(u32 a) { return reinterpret_cast<F*>(const_cast<void*
 }}
 """)
     include = [out, src, sdk / "sdk/include", sdk / "sdk/platform/opxy-1.2.1"]
-    subprocess.run([os.environ.get("CXX", "c++"), "-O2", "-std=gnu++11", "-Wall", "-Werror",
+    subprocess.run([os.environ.get("CXX", "c++"), "-O2", "-std=gnu++17", "-Wall", "-Werror",
                     *["-I" + str(path) for path in include], base / "clocked_playback.cpp",
                     "-o", out / "check"], check=True)
     subprocess.run([out / "check"], check=True)
