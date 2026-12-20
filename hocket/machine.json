@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sdk": "1.16",
+  "sdk": "^2.0",
   "kind": "player",
   "description": "Chain up to eight OP-XY instrument tracks with Hocket active. Play or sequence notes, split by velocity, swing an arpeggio or scatter a fading Spray."
 }

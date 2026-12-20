@@ -1,5 +1,21 @@
 # Hocket
 
+> **SDK 2 development branch** · [Open-XY 072fcc5a](https://github.com/etcetc000/open-xy/commit/072fcc5a66427ec661f6945ed849b21c16851b2c) · [Original source](https://github.com/erhenius/OP-XY-HOCKET/tree/de33c2d087519add3d217aea35128340212f5c20)
+>
+> The host tests exercise the routing and timing logic with simulated player ports. The native cross-track adapter, player screen and project service still need integration. Test muted destinations, note release and handoffs on the device.
+>
+> Hardware validation is pending. Use the original source for an installation. The existing release files and build instructions target earlier SDKs.
+
+### Check the SDK 2 source
+
+Use the pinned Open-XY checkout in a sibling folder named `open-xy`. From this repository's root, run the following host checks.
+
+```sh
+python3.12 ../open-xy/sdk.py test --no-cpu --machine hocket
+```
+
+---
+
 Hocket is a note player for the **Teenage Engineering OP-XY**. Play or sequence a note on one instrument track and let another answer with its own sound. You can **chain all eight instrument tracks** when Hocket is active on each one. Each track can send to two destinations, with a separate delay for each send.
 
 ![One C moves from T1 through T8, advancing one track every sixteenth note. The handoff page shows the next destination.](docs/hocket.gif)

@@ -1,5 +1,5 @@
 #pragma once
-#include <opxy/player.hpp>
+#include <opxy/player/Player.hpp>
 namespace hocket {
 using namespace opxy;
 const i32 intervals[8]={0,7,12,19,0,0,0,0};

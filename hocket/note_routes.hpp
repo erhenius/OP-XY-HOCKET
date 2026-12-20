@@ -1,5 +1,5 @@
 #pragma once
-#include <opxy/player.hpp>
+#include <opxy/player/Player.hpp>
 
 namespace hocket {
 using namespace opxy;

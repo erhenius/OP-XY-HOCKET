@@ -1,63 +1,40 @@
-name: Hocket host checks
+name: SDK 2 machine checks
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+env:
+  OPEN_XY_REF: 072fcc5a66427ec661f6945ed849b21c16851b2c
 jobs:
-  verify:
+  source:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          path: source
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
         with:
-          python-version: '3.12'
-      - name: Read the SDK revision
-        id: sdk
-        run: |
-          echo "ref=$(jq -er .sdkCommit machine-bundle.json)" >> "$GITHUB_OUTPUT"
+          ref: de33c2d087519add3d217aea35128340212f5c20
+          path: baseline
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: etcetc000/open-xy
-          ref: ${{ steps.sdk.outputs.ref }}
-          path: build/open-xy
-          persist-credentials: false
-      - name: Verify the patch digests and apply them in order
-        shell: python
-        run: |
-          from pathlib import Path
-          import hashlib, json, subprocess
-          for patch in json.loads(Path('machine-bundle.json').read_text())['patches']:
-              path = Path(patch['path']).resolve()
-              assert hashlib.sha256(path.read_bytes()).hexdigest() == patch['sha256']
-              subprocess.run(['git', 'apply', '--whitespace=nowarn', path], cwd='build/open-xy', check=True)
-      - name: Run host verification
-        run: |
-          python3.12 checks/run.py --sdk build/open-xy
-
-  blackfin:
-    runs-on: windows-latest
-    steps:
-      - name: Preserve source line endings
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          path: candidate
-          persist-credentials: false
-      - name: Read the SDK revision
-        id: sdk
-        shell: bash
-        run: echo "ref=$(jq -er .sdkCommit candidate/machine-bundle.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
-        with:
-          repository: etcetc000/open-xy
-          ref: ${{ steps.sdk.outputs.ref }}
+          ref: ${{ env.OPEN_XY_REF }}
           path: open-xy
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: git -C open-xy apply ../candidate/hocket-sdk-1.46.patch
-      - run: python open-xy/sdk.py toolchain fetch
-      - name: Link the standalone module
-        run: python open-xy/sdk.py compile --machine candidate/hocket --memory expanded --out "${{ runner.temp }}/standalone-module"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install host and preview dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+          python3.12 -m pip install numpy==2.3.5
+      - name: Check saved control order against the original definition
+        run: python3.12 open-xy/sdk.py migrate --dry-run --machine source/hocket --against baseline/hocket/definition.json
+      - name: Test the SDK 2 source
+        run: python3.12 open-xy/sdk.py test --machine source/hocket --no-cpu --host-cxx g++ --cxx clang++

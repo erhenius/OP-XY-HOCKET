@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "hocket",
   "name": "Hocket",
   "resources": {},
@@ -10,78 +10,182 @@
       "id": "playhead",
       "label": "Playhead",
       "default": 0.75,
-      "display": "enum",
       "mapping": {
         "kind": "enum",
         "labels": [
-          "Note",
-          "Spray",
-          "Arp"
+          {
+            "id": "note",
+            "label": "Note"
+          },
+          {
+            "id": "spray",
+            "label": "Spray"
+          },
+          {
+            "id": "arp",
+            "label": "Arp"
+          }
         ]
-      }
+      },
+      "slot": 0,
+      "unit": "none",
+      "caption": "enumLabel"
     },
     {
       "id": "pitch",
       "label": "",
       "absent": true,
       "default": 0,
-      "display": "percent",
       "mapping": {
         "kind": "linear",
         "minimum": 0,
         "maximum": 1
-      }
+      },
+      "slot": 1,
+      "unit": "none",
+      "caption": "stock00to99"
     },
     {
       "id": "rate",
       "label": "Rate",
       "default": 0.2569427490234375,
-      "display": "enum",
       "mapping": {
         "kind": "enum",
         "labels": [
-          "1_32",
-          "1_32 dot",
-          "1_16",
-          "1_16 dot",
-          "1_8",
-          "1_8 dot",
-          "1_4",
-          "1_4 dot",
-          "1_2"
+          {
+            "id": "choice0",
+            "label": "1_32"
+          },
+          {
+            "id": "choice1",
+            "label": "1_32 dot"
+          },
+          {
+            "id": "choice2",
+            "label": "1_16"
+          },
+          {
+            "id": "choice3",
+            "label": "1_16 dot"
+          },
+          {
+            "id": "choice4",
+            "label": "1_8"
+          },
+          {
+            "id": "choice5",
+            "label": "1_8 dot"
+          },
+          {
+            "id": "choice6",
+            "label": "1_4"
+          },
+          {
+            "id": "choice7",
+            "label": "1_4 dot"
+          },
+          {
+            "id": "choice8",
+            "label": "1_2"
+          }
         ]
-      }
+      },
+      "slot": 2,
+      "unit": "none",
+      "caption": "enumLabel"
     },
     {
       "id": "gate",
       "label": "Gate",
       "default": 0.4656219482421875,
-      "display": "enum",
       "mapping": {
         "kind": "enum",
         "labels": [
-          "5 pct",
-          "10 pct",
-          "15 pct",
-          "20 pct",
-          "25 pct",
-          "30 pct",
-          "35 pct",
-          "40 pct",
-          "45 pct",
-          "50 pct",
-          "55 pct",
-          "60 pct",
-          "65 pct",
-          "70 pct",
-          "75 pct",
-          "80 pct",
-          "85 pct",
-          "90 pct",
-          "95 pct",
-          "100 pct"
+          {
+            "id": "choice0",
+            "label": "5 pct"
+          },
+          {
+            "id": "choice1",
+            "label": "10 pct"
+          },
+          {
+            "id": "choice2",
+            "label": "15 pct"
+          },
+          {
+            "id": "choice3",
+            "label": "20 pct"
+          },
+          {
+            "id": "choice4",
+            "label": "25 pct"
+          },
+          {
+            "id": "choice5",
+            "label": "30 pct"
+          },
+          {
+            "id": "choice6",
+            "label": "35 pct"
+          },
+          {
+            "id": "choice7",
+            "label": "40 pct"
+          },
+          {
+            "id": "choice8",
+            "label": "45 pct"
+          },
+          {
+            "id": "choice9",
+            "label": "50 pct"
+          },
+          {
+            "id": "choice10",
+            "label": "55 pct"
+          },
+          {
+            "id": "choice11",
+            "label": "60 pct"
+          },
+          {
+            "id": "choice12",
+            "label": "65 pct"
+          },
+          {
+            "id": "choice13",
+            "label": "70 pct"
+          },
+          {
+            "id": "choice14",
+            "label": "75 pct"
+          },
+          {
+            "id": "choice15",
+            "label": "80 pct"
+          },
+          {
+            "id": "choice16",
+            "label": "85 pct"
+          },
+          {
+            "id": "choice17",
+            "label": "90 pct"
+          },
+          {
+            "id": "choice18",
+            "label": "95 pct"
+          },
+          {
+            "id": "choice19",
+            "label": "100 pct"
+          }
         ]
-      }
+      },
+      "slot": 3,
+      "unit": "none",
+      "caption": "enumLabel"
     }
   ],
   "shift": [
@@ -89,109 +193,458 @@
       "id": "send_a",
       "label": "Send A",
       "default": 0.05555555555555555,
-      "display": "enum",
       "mapping": {
         "kind": "enum",
         "labels": [
-          "Off",
-          "T1",
-          "T2",
-          "T3",
-          "T4",
-          "T5",
-          "T6",
-          "T7",
-          "T8"
+          {
+            "id": "off",
+            "label": "Off"
+          },
+          {
+            "id": "t1",
+            "label": "T1"
+          },
+          {
+            "id": "t2",
+            "label": "T2"
+          },
+          {
+            "id": "t3",
+            "label": "T3"
+          },
+          {
+            "id": "t4",
+            "label": "T4"
+          },
+          {
+            "id": "t5",
+            "label": "T5"
+          },
+          {
+            "id": "t6",
+            "label": "T6"
+          },
+          {
+            "id": "t7",
+            "label": "T7"
+          },
+          {
+            "id": "t8",
+            "label": "T8"
+          }
         ]
-      }
+      },
+      "slot": 0,
+      "unit": "none",
+      "caption": "enumLabel"
     },
     {
       "id": "delay_a",
       "label": "Delay A",
       "default": 0.15217391304347827,
-      "display": "enum",
       "mapping": {
         "kind": "enum",
         "labels": [
-          "0",
-          "1_64",
-          "1_32",
-          "1_16",
-          "2_16",
-          "3_16",
-          "4_16",
-          "5_16",
-          "6_16",
-          "7_16",
-          "8_16",
-          "9_16",
-          "10_16",
-          "11_16",
-          "12_16",
-          "13_16",
-          "14_16",
-          "15_16",
-          "20ms",
-          "50ms",
-          "100ms",
-          "250ms",
-          "500ms"
+          {
+            "id": "choice0",
+            "label": "0"
+          },
+          {
+            "id": "choice1",
+            "label": "1_64"
+          },
+          {
+            "id": "choice2",
+            "label": "1_32"
+          },
+          {
+            "id": "choice3",
+            "label": "1_16"
+          },
+          {
+            "id": "choice4",
+            "label": "2_16"
+          },
+          {
+            "id": "choice5",
+            "label": "3_16"
+          },
+          {
+            "id": "choice6",
+            "label": "4_16"
+          },
+          {
+            "id": "choice7",
+            "label": "5_16"
+          },
+          {
+            "id": "choice8",
+            "label": "6_16"
+          },
+          {
+            "id": "choice9",
+            "label": "7_16"
+          },
+          {
+            "id": "choice10",
+            "label": "8_16"
+          },
+          {
+            "id": "choice11",
+            "label": "9_16"
+          },
+          {
+            "id": "choice12",
+            "label": "10_16"
+          },
+          {
+            "id": "choice13",
+            "label": "11_16"
+          },
+          {
+            "id": "choice14",
+            "label": "12_16"
+          },
+          {
+            "id": "choice15",
+            "label": "13_16"
+          },
+          {
+            "id": "choice16",
+            "label": "14_16"
+          },
+          {
+            "id": "choice17",
+            "label": "15_16"
+          },
+          {
+            "id": "choice18",
+            "label": "20ms"
+          },
+          {
+            "id": "choice19",
+            "label": "50ms"
+          },
+          {
+            "id": "choice20",
+            "label": "100ms"
+          },
+          {
+            "id": "choice21",
+            "label": "250ms"
+          },
+          {
+            "id": "choice22",
+            "label": "500ms"
+          }
         ]
-      }
+      },
+      "slot": 1,
+      "unit": "none",
+      "caption": "enumLabel"
     },
     {
       "id": "send_b",
       "label": "Send B",
       "default": 0.05555555555555555,
-      "display": "enum",
       "mapping": {
         "kind": "enum",
         "labels": [
-          "Off",
-          "T1",
-          "T2",
-          "T3",
-          "T4",
-          "T5",
-          "T6",
-          "T7",
-          "T8"
+          {
+            "id": "off",
+            "label": "Off"
+          },
+          {
+            "id": "t1",
+            "label": "T1"
+          },
+          {
+            "id": "t2",
+            "label": "T2"
+          },
+          {
+            "id": "t3",
+            "label": "T3"
+          },
+          {
+            "id": "t4",
+            "label": "T4"
+          },
+          {
+            "id": "t5",
+            "label": "T5"
+          },
+          {
+            "id": "t6",
+            "label": "T6"
+          },
+          {
+            "id": "t7",
+            "label": "T7"
+          },
+          {
+            "id": "t8",
+            "label": "T8"
+          }
         ]
-      }
+      },
+      "slot": 2,
+      "unit": "none",
+      "caption": "enumLabel"
     },
     {
       "id": "delay_b",
       "label": "Delay B",
       "default": 0.15217391304347827,
-      "display": "enum",
       "mapping": {
         "kind": "enum",
         "labels": [
-          "0",
-          "1_64",
-          "1_32",
-          "1_16",
-          "2_16",
-          "3_16",
-          "4_16",
-          "5_16",
-          "6_16",
-          "7_16",
-          "8_16",
-          "9_16",
-          "10_16",
-          "11_16",
-          "12_16",
-          "13_16",
-          "14_16",
-          "15_16",
-          "20ms",
-          "50ms",
-          "100ms",
-          "250ms",
-          "500ms"
+          {
+            "id": "choice0",
+            "label": "0"
+          },
+          {
+            "id": "choice1",
+            "label": "1_64"
+          },
+          {
+            "id": "choice2",
+            "label": "1_32"
+          },
+          {
+            "id": "choice3",
+            "label": "1_16"
+          },
+          {
+            "id": "choice4",
+            "label": "2_16"
+          },
+          {
+            "id": "choice5",
+            "label": "3_16"
+          },
+          {
+            "id": "choice6",
+            "label": "4_16"
+          },
+          {
+            "id": "choice7",
+            "label": "5_16"
+          },
+          {
+            "id": "choice8",
+            "label": "6_16"
+          },
+          {
+            "id": "choice9",
+            "label": "7_16"
+          },
+          {
+            "id": "choice10",
+            "label": "8_16"
+          },
+          {
+            "id": "choice11",
+            "label": "9_16"
+          },
+          {
+            "id": "choice12",
+            "label": "10_16"
+          },
+          {
+            "id": "choice13",
+            "label": "11_16"
+          },
+          {
+            "id": "choice14",
+            "label": "12_16"
+          },
+          {
+            "id": "choice15",
+            "label": "13_16"
+          },
+          {
+            "id": "choice16",
+            "label": "14_16"
+          },
+          {
+            "id": "choice17",
+            "label": "15_16"
+          },
+          {
+            "id": "choice18",
+            "label": "20ms"
+          },
+          {
+            "id": "choice19",
+            "label": "50ms"
+          },
+          {
+            "id": "choice20",
+            "label": "100ms"
+          },
+          {
+            "id": "choice21",
+            "label": "250ms"
+          },
+          {
+            "id": "choice22",
+            "label": "500ms"
+          }
         ]
-      }
+      },
+      "slot": 3,
+      "unit": "none",
+      "caption": "enumLabel"
     }
-  ]
+  ],
+  "savedOrder": {
+    "parameters": [
+      [
+        "playhead",
+        false,
+        [
+          "note",
+          "spray",
+          "arp"
+        ]
+      ],
+      [
+        "pitch",
+        true,
+        []
+      ],
+      [
+        "rate",
+        false,
+        [
+          "choice0",
+          "choice1",
+          "choice2",
+          "choice3",
+          "choice4",
+          "choice5",
+          "choice6",
+          "choice7",
+          "choice8"
+        ]
+      ],
+      [
+        "gate",
+        false,
+        [
+          "choice0",
+          "choice1",
+          "choice2",
+          "choice3",
+          "choice4",
+          "choice5",
+          "choice6",
+          "choice7",
+          "choice8",
+          "choice9",
+          "choice10",
+          "choice11",
+          "choice12",
+          "choice13",
+          "choice14",
+          "choice15",
+          "choice16",
+          "choice17",
+          "choice18",
+          "choice19"
+        ]
+      ]
+    ],
+    "shift": [
+      [
+        "send_a",
+        false,
+        [
+          "off",
+          "t1",
+          "t2",
+          "t3",
+          "t4",
+          "t5",
+          "t6",
+          "t7",
+          "t8"
+        ]
+      ],
+      [
+        "delay_a",
+        false,
+        [
+          "choice0",
+          "choice1",
+          "choice2",
+          "choice3",
+          "choice4",
+          "choice5",
+          "choice6",
+          "choice7",
+          "choice8",
+          "choice9",
+          "choice10",
+          "choice11",
+          "choice12",
+          "choice13",
+          "choice14",
+          "choice15",
+          "choice16",
+          "choice17",
+          "choice18",
+          "choice19",
+          "choice20",
+          "choice21",
+          "choice22"
+        ]
+      ],
+      [
+        "send_b",
+        false,
+        [
+          "off",
+          "t1",
+          "t2",
+          "t3",
+          "t4",
+          "t5",
+          "t6",
+          "t7",
+          "t8"
+        ]
+      ],
+      [
+        "delay_b",
+        false,
+        [
+          "choice0",
+          "choice1",
+          "choice2",
+          "choice3",
+          "choice4",
+          "choice5",
+          "choice6",
+          "choice7",
+          "choice8",
+          "choice9",
+          "choice10",
+          "choice11",
+          "choice12",
+          "choice13",
+          "choice14",
+          "choice15",
+          "choice16",
+          "choice17",
+          "choice18",
+          "choice19",
+          "choice20",
+          "choice21",
+          "choice22"
+        ]
+      ]
+    ]
+  }
 }
