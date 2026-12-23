@@ -1,10 +1,10 @@
 # Hocket
 
-> **SDK 2 development branch** · [Open-XY 072fcc5a](https://github.com/etcetc000/open-xy/commit/072fcc5a66427ec661f6945ed849b21c16851b2c) · [Original source](https://github.com/erhenius/OP-XY-HOCKET/tree/de33c2d087519add3d217aea35128340212f5c20)
+> **SDK 2 on main** · [Open-XY SDK 2 · 387f6132](https://github.com/etcetc000/open-xy/commit/387f61321ff725949a370529003f1bffd57339d8) · [SDK 1.46 source](https://github.com/erhenius/OP-XY-HOCKET/tree/de33c2d087519add3d217aea35128340212f5c20)
 >
 > The host tests exercise the routing and timing logic with simulated player ports. The native cross-track adapter, player screen and project service still need integration. Test muted destinations, note release and handoffs on the device.
 >
-> Hardware validation is pending. Use the original source for an installation. The existing release files and build instructions target earlier SDKs.
+> The host routing test passed. The saved-control comparison passed. Hardware validation is pending. Use the linked SDK 1.46 revision for older packages and instructions.
 
 ### Check the SDK 2 source
 
@@ -26,15 +26,15 @@ In this example, all eight tracks use **Note**. T1 sends to T2, T2 sends to T3, 
 
 **Earlier SDK 1.42 collection.** The Open-XY 0.0.8 collection for OP-XY OS 1.2.1 includes Hocket as `hocket`. A fresh build reproduced the baseline firmware digest. For a standalone build, use this repository’s documented SDK requirements. [Collection build and verification](https://github.com/erhenius/OP-XY-Mic-Trigger/blob/c6eddfa88a5ca1095d13f3c20a773ff55aa68e36/docs/BUILDING.md#sdk-142-collection-build)
 
-## SDK 1.46 source
+## Legacy SDK 1.46 source
 
-**[Download the SDK 1.46 source ZIP](https://github.com/erhenius/OP-XY-HOCKET/raw/refs/heads/main/release/Hocket-SDK1.46.zip)** · [Open-XY v0.0.8.5](https://github.com/etcetc000/open-xy/tree/v0.0.8.5) · OP-XY OS 1.2.1
+**[Download the SDK 1.46 source ZIP](https://github.com/erhenius/OP-XY-HOCKET/raw/de33c2d087519add3d217aea35128340212f5c20/release/Hocket-SDK1.46.zip)** · [Open-XY v0.0.8.5](https://github.com/etcetc000/open-xy/tree/v0.0.8.5) · OP-XY OS 1.2.1
 
 The host checks passed. The Linux Blackfin development build matched a fresh rebuild. Hardware testing is pending. This package contains source code. Supply your own stock OS for the build.
 
 The SDK 1.46 port uses the player mute gate and reserves space for Hocket alongside the new player parts. Host checks covered 512 routing cases, shared notes, project recall and both renderer modes.
 
-## Install with TE Builder
+## Install the earlier release with TE Builder
 
 1. Download the Hocket release ZIP, or use **Code → Download ZIP** on GitHub.
 2. In TE Builder, use **File → Import Machine ZIP…** and choose that ZIP.
