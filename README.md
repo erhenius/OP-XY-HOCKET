@@ -1,12 +1,45 @@
-# Hocket
+# Hocket for OP-XY
+
+**The current R31 version is built into [Morph](https://github.com/erhenius/OP-XY-MORPH).** Morph, Hocket, Print Player and Mic Triggers run as **one SDK 2 controller on AUX 4**. Build Morph once from the linked repository. Leave this standalone project out of the R31 build.
+
+[Build Morph R31](https://github.com/erhenius/OP-XY-MORPH/blob/main/docs/INSTALLATION.md) · [Hocket controls](https://github.com/erhenius/OP-XY-MORPH/blob/main/docs/QUICK_REFERENCE.md#3-hocket) · [Illustrated guide · pp. 15–23](https://github.com/erhenius/OP-XY-MORPH/blob/main/docs/Morph-Quick-Reference.pdf) · [R31 code](https://github.com/erhenius/OP-XY-MORPH/blob/main/sdk2/morphcapture/NoteRoutes.hpp)
+
+## Play Hocket in Morph
+
+A single note on T1 can play a bass, start an arpeggio on T2 and send a delayed answer to T3. Hocket sits **after** the selected player. With no player, it takes played or sequenced notes directly.
+
+**Open it** · Select an instrument. Tap that track key again to latch the HUD and press **M4**. AUX 4 M4 is still the stock LFO. Hocket keeps running when the HUD closes.
+
+<img src="https://raw.githubusercontent.com/erhenius/OP-XY-MORPH/main/docs/r31/hocket.gif" width="480" alt="Hocket playhead, handoffs, interval editor and Spray">
+
+| On the playhead | Turn | Press |
+| --- | --- | --- |
+| **K1** | Off, Note, Spray or Arp | In Arp or Spray, send the incoming Root or the generated Steps. |
+| **K2** | Note velocity split, Arp swing or Spray nudge | Open the semitone editor. |
+| **K3** | Phrase rate from 1/32 to 1/2, including dotted values | Arp Once or Repeat. Spray decay from 250 ms to 5 s. |
+| **K4** | Phrase gate from 5% to 100% | Skip disabled steps or keep them as rests. |
+
+**Try a split.** Choose Note. Hold Shift and turn K1 for T2, K2 for its delay, K3 for T3 and K4 for its delay. Set Vel fork to 64. Notes at 64 or above go to T2 and softer notes go to T3. Turn the fork Off to send to both. The source still sounds.
+
+**Build a phrase.** Choose Arp or Spray. The phrase replaces the held root on the source. Press K2 to edit intervals. Turn K1–K4 for steps 1–4, or hold Shift for steps 5–8. Press K4 to switch pitch and step activity. Press K1 to change order. K2 returns to the playhead.
+
+<img src="https://raw.githubusercontent.com/erhenius/OP-XY-MORPH/main/docs/r31/editor.png" width="380" alt="Eight intervals with steps one to four enabled"> <img src="https://raw.githubusercontent.com/erhenius/OP-XY-MORPH/main/docs/r31/capture.png" width="380" alt="Keyboard capture after two notes">
+
+**Play the intervals in.** Press K3 in the editor, play up to eight notes, then press K3 to keep or K4 to cancel. The first note sets zero. In Spray, release a note to hear the tail. Six released phrases can fade on each track. The seventh retires the oldest with a short handoff.
+
+*Screens and animation from the [R31 controller renderer](https://github.com/erhenius/OP-XY-MORPH/blob/main/docs/PROVENANCE.md).*
+
+---
+
+## Standalone SDK 2 development
+
+This repository preserves the independent Hocket project. Its host tests cover a different implementation from the [integrated R31 controller](https://github.com/erhenius/OP-XY-MORPH/tree/main/sdk2/morphcapture).
 
 > **SDK 2 on main** · [Open-XY SDK 2 · 387f6132](https://github.com/etcetc000/open-xy/commit/387f61321ff725949a370529003f1bffd57339d8) · [SDK 1.46 source](https://github.com/erhenius/OP-XY-HOCKET/tree/de33c2d087519add3d217aea35128340212f5c20)
 >
 > The host tests exercise the routing and timing logic with simulated player ports. The native cross-track adapter, player screen and project service still need integration. Test muted destinations, note release and handoffs on the device.
 >
 > The host routing test passed. The saved-control comparison passed. Hardware validation is pending. Use the linked SDK 1.46 revision for older packages and instructions.
-
-This repository tracks Hocket as an independent player. In Morph R31 it runs on the instrument HUD’s M4 page, after the track player. [R31 controls](https://github.com/erhenius/OP-XY-MORPH/blob/main/docs/QUICK_REFERENCE.md#3-hocket) · [Build Morph with this feature](https://github.com/erhenius/OP-XY-MORPH/blob/main/docs/INSTALLATION.md#build-a-local-reference-package).
 
 ### Check the SDK 2 source
 
@@ -16,7 +49,12 @@ Use the pinned Open-XY checkout in a sibling folder named `open-xy`. From this r
 python3.12 ../open-xy/sdk.py test --no-cpu --machine hocket
 ```
 
----
+## Earlier standalone releases · SDK 1.x
+
+The controls, package links and hardware results below apply to the standalone releases. For the current four tools, use the [Morph R31 guide](https://github.com/erhenius/OP-XY-MORPH/blob/main/docs/QUICK_REFERENCE.md).
+
+<details>
+<summary>Show standalone installation, manuals and controls</summary>
 
 Hocket is a note player for the **Teenage Engineering OP-XY**. Play or sequence a note on one instrument track and let another answer with its own sound. You can **chain all eight instrument tracks** when Hocket is active on each one. Each track can send to two destinations, with a separate delay for each send.
 
@@ -93,3 +131,5 @@ With the bundle’s patch applied to the pinned SDK, run the host checks from th
 ```sh
 python3.12 checks/run.py --sdk /path/to/open-xy
 ```
+
+</details>
