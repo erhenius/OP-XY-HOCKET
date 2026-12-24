@@ -6,6 +6,8 @@
 >
 > The host routing test passed. The saved-control comparison passed. Hardware validation is pending. Use the linked SDK 1.46 revision for older packages and instructions.
 
+This repository tracks Hocket as an independent player. In Morph R31 it runs on the instrument HUD’s M4 page, after the track player. [R31 controls](https://github.com/erhenius/OP-XY-MORPH/blob/main/docs/QUICK_REFERENCE.md#3-hocket) · [Build Morph with this feature](https://github.com/erhenius/OP-XY-MORPH/blob/main/docs/INSTALLATION.md#build-a-local-reference-package).
+
 ### Check the SDK 2 source
 
 Use the pinned Open-XY checkout in a sibling folder named `open-xy`. From this repository's root, run the following host checks.
